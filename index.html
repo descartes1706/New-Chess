@@ -197,7 +197,7 @@
             Ajedrez Táctico <span class="text-slate-400 font-medium text-xs sm:text-sm">12×12</span>
           </h1>
           <p class="text-[11px] sm:text-xs text-slate-400">
-            Hotseat 2 jugadores · Barricadas en aristas · Dados · Cartas de poder
+            Hotseat 2 jugadores · P2P Wi-Fi · Barricadas · Dados · Cartas
           </p>
         </div>
       </div>
@@ -223,24 +223,18 @@
       </div>
     </div>
 
-    <!-- Online Multiplayer Bar -->
+    <!-- Online Multiplayer Bar (P2P Sin Servidor) -->
     <div id="mpBar" class="max-w-[1440px] mx-auto mt-2.5 pt-2.5 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-xs">
       <div class="flex items-center gap-2 flex-wrap">
-        <span class="px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-slate-300 font-semibold">🌐 Multijugador Web</span>
+        <span class="px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-slate-300 font-semibold">🌐 P2P Local / Wi-Fi</span>
         <span id="mpStatus" class="text-slate-400">Modo local (2 jugadores en este dispositivo)</span>
       </div>
       <div class="flex items-center gap-2 flex-wrap">
-        <button id="btnCreateRoom" class="px-3 py-1 rounded-lg bg-emerald-600/90 hover:bg-emerald-500 text-white font-semibold transition">
-          Crear Sala Online
+        <button id="btnOpenP2P" class="px-3 py-1 rounded-lg bg-emerald-600/90 hover:bg-emerald-500 text-white font-semibold transition">
+          Conectar P2P (Sin servidor)
         </button>
-        <div class="flex items-center gap-1">
-          <input id="inputRoomCode" type="text" maxlength="6" placeholder="CÓDIGO" class="w-24 px-2 py-1 rounded-lg bg-slate-950 border border-slate-700 text-white uppercase font-mono text-center focus:outline-none focus:border-blue-500" />
-          <button id="btnJoinRoom" class="px-3 py-1 rounded-lg bg-blue-600/90 hover:bg-blue-500 text-white font-semibold transition">
-            Unirse
-          </button>
-        </div>
         <button id="btnLeaveRoom" class="hidden px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-rose-900/60 border border-slate-700 text-slate-200 font-semibold transition">
-          Salir de sala
+          Desconectar
         </button>
       </div>
     </div>
@@ -455,6 +449,57 @@
     </div>
   </div>
 
+  <!-- Modal P2P WebRTC Manual -->
+  <div id="p2pModal" class="hidden fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-3xl p-6 max-w-md w-full shadow-2xl">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-lg font-bold text-white">Multijugador P2P (Sin BD)</h3>
+        <button id="btnCloseP2P" class="text-slate-400 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+
+      <!-- Paso 0: Elegir rol -->
+      <div id="p2pStep0" class="flex gap-2">
+        <button id="btnP2PHost" class="flex-1 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-sm transition">
+          Crear Sala (Blanco)
+        </button>
+        <button id="btnP2PGuest" class="flex-1 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white font-semibold text-sm transition">
+          Unirse (Negro)
+        </button>
+      </div>
+
+      <!-- Vista Host -->
+      <div id="p2pHostView" class="hidden space-y-3 mt-2">
+        <div>
+          <label class="block text-xs text-slate-300 mb-1">1. Comparte esta <b>Oferta</b> con tu rival:</label>
+          <textarea id="txtOfferHost" readonly rows="3" class="w-full p-2 rounded-lg bg-slate-950 border border-slate-700 text-xs font-mono text-slate-200 resize-none"></textarea>
+          <button id="btnCopyOffer" class="mt-1 w-full py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition">Copiar Oferta</button>
+        </div>
+        <div>
+          <label class="block text-xs text-slate-300 mb-1">2. Pega la <b>Respuesta</b> de tu rival:</label>
+          <textarea id="txtAnswerHost" rows="3" placeholder="Pega aquí..." class="w-full p-2 rounded-lg bg-slate-950 border border-slate-700 text-xs font-mono text-slate-200 resize-none"></textarea>
+          <button id="btnConnectHost" class="mt-1 w-full py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white transition">Conectar y Jugar</button>
+        </div>
+      </div>
+
+      <!-- Vista Invitado -->
+      <div id="p2pGuestView" class="hidden space-y-3 mt-2">
+        <div>
+          <label class="block text-xs text-slate-300 mb-1">1. Pega la <b>Oferta</b> del Host:</label>
+          <textarea id="txtOfferGuest" rows="3" placeholder="Pega aquí..." class="w-full p-2 rounded-lg bg-slate-950 border border-slate-700 text-xs font-mono text-slate-200 resize-none"></textarea>
+          <button id="btnGenAnswer" class="mt-1 w-full py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-bold text-white transition">Generar Respuesta</button>
+        </div>
+        <div id="p2pGuestStep2" class="hidden">
+          <label class="block text-xs text-slate-300 mb-1">2. Mándale esta <b>Respuesta</b> al Host:</label>
+          <textarea id="txtAnswerGuest" readonly rows="3" class="w-full p-2 rounded-lg bg-slate-950 border border-slate-700 text-xs font-mono text-slate-200 resize-none"></textarea>
+          <button id="btnCopyAnswer" class="mt-1 w-full py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white transition">Copiar Respuesta</button>
+        </div>
+      </div>
+
+      <p id="p2pMsg" class="text-xs text-center text-slate-400 mt-3"></p>
+    </div>
+  </div>
+
+  <!-- Lógica Principal del Juego -->
   <script>
     // =========================================================================
     // CONSTANTES Y DEFINICIONES
@@ -482,7 +527,6 @@
       { id: 'push', name: 'Empujón', icon: '💨', desc: 'Empuja una pieza rival hacia atrás.' }
     ];
 
-    // SVGs nítidos para cada pieza
     function getPieceSVG(type, color) {
       const fill = color === 'white' ? '#dbeafe' : '#fee2e2';
       const stroke = color === 'white' ? '#1d4ed8' : '#b91c1c';
@@ -528,10 +572,9 @@
 
       return {
         board,
-        // barricades: Map-like object: key "h_r_c" (between r,c and r+1,c) or "v_r_c" (between r,c and r,c+1) => 'white' | 'black'
         barricades: {},
         turn: 'white',
-        phase: 'move', // 'move' (Fase 1) | 'barricade' (Fase 2) | 'shop' (Fase 3)
+        phase: 'move',
         hasMoved: false,
         diceRolled: false,
         diceValue: 0,
@@ -541,13 +584,13 @@
           white: { points: 5, cards: [] },
           black: { points: 5, cards: [] }
         },
-        selectedCell: null, // {r, c}
-        validMoves: [], // [{r, c, isCapture}]
-        mode: 'normal', // 'normal' | 'barricade' | 'buyPiece' | 'card'
-        pendingBuyPiece: null, // 'p' | 'b' | 'n' | 'r' | 'q'
+        selectedCell: null,
+        validMoves: [],
+        mode: 'normal',
+        pendingBuyPiece: null,
         pendingCardIndex: null,
         pendingCardId: null,
-        teleportFirstPiece: null, // {r, c}
+        teleportFirstPiece: null,
         winner: null,
         logs: ['¡Partida iniciada! Blanco comienza en Fase 1: tira el dado para mover.']
       };
@@ -591,7 +634,6 @@
       renderAll();
     }
 
-    // Devuelve la clave de la arista entre dos casillas ortogonalmente adyacentes
     function getEdgeKey(r1, c1, r2, c2) {
       if (r1 === r2 && Math.abs(c1 - c2) === 1) {
         return `v_${r1}_${Math.min(c1, c2)}`;
@@ -602,15 +644,12 @@
       return null;
     }
 
-    // Verifica si hay una barricada enemiga entre (r1,c1) y (r2,c2)
     function countEnemyBarricadesBetween(r1, c1, r2, c2, myColor) {
       const enemy = otherColor(myColor);
-      // Movimiento ortogonal
       if (r1 === r2 || c1 === c2) {
         const key = getEdgeKey(r1, c1, r2, c2);
         return key && state.barricades[key] === enemy ? 1 : 0;
       }
-      // Movimiento diagonal: revisa las aristas adyacentes al paso diagonal
       const e1 = getEdgeKey(r1, c1, r1, c2);
       const e2 = getEdgeKey(r1, c2, r2, c2);
       const e3 = getEdgeKey(r1, c1, r2, c1);
@@ -628,12 +667,10 @@
       const diceBonus = state.diceValue || 0;
       const enemy = otherColor(piece.color);
 
-      // Peón
       if (piece.type === 'p') {
         const dir = piece.color === 'white' ? -1 : 1;
         const nr = r + dir;
         if (nr >= 0 && nr < BOARD_SIZE) {
-          // Avance recto 1
           if (!state.board[nr][c]) {
             const barCost = countEnemyBarricadesBetween(r, c, nr, c, piece.color) * 2;
             const totalPower = 1 + diceBonus;
@@ -641,7 +678,6 @@
               moves.push({ r: nr, c, isCapture: false });
             }
           }
-          // Capturas diagonales
           for (const dc of [-1, 1]) {
             const nc = c + dc;
             if (nc >= 0 && nc < BOARD_SIZE) {
@@ -659,7 +695,6 @@
         return moves;
       }
 
-      // Caballo (salta piezas y barricadas sin penalización)
       if (piece.type === 'n') {
         const jumps = [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]];
         for (const [dr, dc] of jumps) {
@@ -675,7 +710,6 @@
         return moves;
       }
 
-      // Rey (1 casilla en cualquier dirección)
       if (piece.type === 'k') {
         for (let dr = -1; dr <= 1; dr++) {
           for (let dc = -1; dc <= 1; dc++) {
@@ -693,7 +727,6 @@
         return moves;
       }
 
-      // Alfil, Torre y Reina (base 4 + dado, máx 8, barricada enemiga resta 2)
       const dirs = [];
       if (piece.type === 'b' || piece.type === 'q') dirs.push([-1,-1],[-1,1],[1,-1],[1,1]);
       if (piece.type === 'r' || piece.type === 'q') dirs.push([-1,0],[1,0],[0,-1],[0,1]);
@@ -720,7 +753,7 @@
             if (target.color === enemy && !target.shielded) {
               moves.push({ r: nr, c: nc, isCapture: true });
             }
-            break; // no atraviesa piezas
+            break;
           }
           curR = nr;
           curC = nc;
@@ -737,21 +770,18 @@
       const [type, rStr, cStr] = edgeKey.split('_');
       const r = Number(rStr), c = Number(cStr);
       if (type === 'h') {
-        // Borde horizontal entre (r,c) y (r+1,c) -> vértices (r+1, c) y (r+1, c+1)
         return [`${r+1},${c}`, `${r+1},${c+1}`];
       } else {
-        // Borde vertical entre (r,c) y (r,c+1) -> vértices (r, c+1) y (r+1, c+1)
         return [`${r},${c+1}`, `${r+1},${c+1}`];
       }
     }
 
     function isValidBarricadeEdge(edgeKey, color) {
-      if (state.barricades[edgeKey]) return false; // ya ocupada
+      if (state.barricades[edgeKey]) return false;
 
       const [type, rStr, cStr] = edgeKey.split('_');
       const r = Number(rStr), c = Number(cStr);
 
-      // 1. Primera línea propia (Blanco: fila 10; Negro: fila 1)
       if (color === 'white') {
         if (type === 'h' && (r === 9 || r === 10)) return true;
         if (type === 'v' && r === 10) return true;
@@ -760,7 +790,6 @@
         if (type === 'v' && r === 1) return true;
       }
 
-      // 2. Cualquiera de las 4 aristas de una Torre propia
       const adjCells = type === 'h'
         ? [[r, c], [r + 1, c]]
         : [[r, c], [r, c + 1]];
@@ -771,7 +800,6 @@
         }
       }
 
-      // 3. Conectada en serie (comparte vértice) a una barricada propia existente
       const myVerts = new Set(getEdgeVertices(edgeKey));
       for (const [k, owner] of Object.entries(state.barricades)) {
         if (owner !== color) continue;
@@ -846,7 +874,7 @@
     function giveRandomCard(color, reason) {
       const card = {
         ...CARD_POOL[Math.floor(Math.random() * CARD_POOL.length)],
-        lockedThisTurn: true // Bloqueada hasta el próximo turno del jugador
+        lockedThisTurn: true
       };
       state.players[color].cards.push(card);
       addLog(`${color.toUpperCase()} obtuvo carta: ${card.icon} ${card.name} (${reason} - usable próximo turno).`);
@@ -870,7 +898,6 @@
       const card = state.players[color].cards[idx];
       if (!card || card.lockedThisTurn) return;
 
-      // Dado Doble se ejecuta al instante (solo útil en Fase 1 antes de mover)
       if (card.id === 'doubleDice') {
         if (state.phase !== 'move') {
           addLog(`Dado Doble solo puede usarse en la Fase 1 antes de mover.`);
@@ -926,7 +953,6 @@
       if (id === 'explosion') {
         let destroyedBarricades = 0;
         let destroyedPawns = 0;
-        // Destruir peones en radio 2 (Chebyshev)
         for (let dr = -2; dr <= 2; dr++) {
           for (let dc = -2; dc <= 2; dc++) {
             const nr = r + dr, nc = c + dc;
@@ -939,7 +965,6 @@
             }
           }
         }
-        // Destruir barricadas dentro del radio
         for (const key of Object.keys(state.barricades)) {
           const [, rStr, cStr] = key.split('_');
           const br = Number(rStr), bc = Number(cStr);
@@ -983,7 +1008,7 @@
 
       if (id === 'push') {
         if (!targetPiece || targetPiece.color !== enemy || targetPiece.shielded) return;
-        const dir = me === 'white' ? -1 : 1; // empuja lejos de quien usa la carta
+        const dir = me === 'white' ? -1 : 1;
         const nr1 = r + dir;
         if (nr1 < 0 || nr1 >= BOARD_SIZE || state.board[nr1][c]) {
           addLog(`No hay espacio libre detrás para empujar esa pieza.`);
@@ -1026,7 +1051,6 @@
         return;
       }
 
-      // Solo se puede mover en Fase 1 y después de tirar el dado
       if (state.phase !== 'move') {
         addLog(`Solo puedes mover piezas en la Fase 1.`);
         renderAll();
@@ -1038,7 +1062,6 @@
         return;
       }
 
-      // Movimiento normal
       const move = state.validMoves.find(m => m.r === r && m.c === c);
       if (state.selectedCell && move) {
         const { r: sr, c: sc } = state.selectedCell;
@@ -1068,7 +1091,6 @@
         state.validMoves = [];
         state.hasMoved = true;
 
-        // Avanzar automáticamente a Fase 2: Barricadas
         if (!state.winner) {
           state.phase = 'barricade';
           addLog(`Movimiento completado → Fase 2: Construir Barricadas (máx ${MAX_BARRICADES_PER_TURN}).`);
@@ -1077,7 +1099,6 @@
         return;
       }
 
-      // Seleccionar pieza propia
       const clicked = state.board[r][c];
       if (clicked && clicked.color === state.turn) {
         state.selectedCell = { r, c };
@@ -1104,12 +1125,10 @@
       if (state.winner) return;
       cancelActiveMode();
 
-      // Desbloquear las cartas recién adquiridas del jugador que termina su turno
       state.players[state.turn].cards.forEach(c => {
         c.lockedThisTurn = false;
       });
 
-      // Quitar escudos del nuevo jugador al iniciar su turno
       const next = otherColor(state.turn);
       for (let r = 0; r < BOARD_SIZE; r++) {
         for (let c = 0; c < BOARD_SIZE; c++) {
@@ -1203,13 +1222,10 @@
       const layer = document.getElementById('edgesLayer');
       layer.innerHTML = '';
 
-      const step = 100 / BOARD_SIZE; // porcentaje por casilla
-      const thickness = 1.1; // grosor visual en %
-
-      // Dibujar barricadas existentes y aristas construibles si está en modo barricada
+      const step = 100 / BOARD_SIZE;
+      const thickness = 1.1;
       const buildMode = state.mode === 'barricade';
 
-      // Horizontales: r in 0..10, c in 0..11
       for (let r = 0; r < BOARD_SIZE - 1; r++) {
         for (let c = 0; c < BOARD_SIZE; c++) {
           const key = `h_${r}_${c}`;
@@ -1235,7 +1251,6 @@
         }
       }
 
-      // Verticales: r in 0..11, c in 0..10
       for (let r = 0; r < BOARD_SIZE; r++) {
         for (let c = 0; c < BOARD_SIZE - 1; c++) {
           const key = `v_${r}_${c}`;
@@ -1266,7 +1281,6 @@
       const isWhite = state.turn === 'white';
       const activeColor = isWhite ? 'white' : 'black';
 
-      // Turn header banner
       const banner = document.getElementById('turnBanner');
       const dot = document.getElementById('turnDot');
       const text = document.getElementById('turnText');
@@ -1279,7 +1293,6 @@
       text.textContent = `Turno: ${isWhite ? 'BLANCO' : 'NEGRO'}`;
       document.getElementById('diceHeaderBadge').textContent = `Dado: ${state.diceText}`;
 
-      // Phase progress bar styling
       const phaseStyles = {
         move: 'phase-step-1',
         barricade: 'phase-step-2',
@@ -1299,11 +1312,9 @@
         }
       });
 
-      // Highlight active panel
       document.getElementById('panel-white').style.boxShadow = isWhite ? '0 0 0 2px rgba(59,130,246,0.75)' : '';
       document.getElementById('panel-black').style.boxShadow = !isWhite ? '0 0 0 2px rgba(239,68,68,0.75)' : '';
 
-      // Reset all buttons first, then enable strictly by turn + phase
       document.querySelectorAll('.action-btn-white, .action-btn-black').forEach(btn => btn.disabled = true);
 
       if (!state.winner) {
@@ -1320,13 +1331,11 @@
         }
       }
 
-      // Stats
       document.getElementById('white-points').textContent = state.players.white.points;
       document.getElementById('black-points').textContent = state.players.black.points;
       document.getElementById('white-barricades').textContent = isWhite ? `${state.barricadesBuiltThisTurn}/${MAX_BARRICADES_PER_TURN}` : `0/${MAX_BARRICADES_PER_TURN}`;
       document.getElementById('black-barricades').textContent = !isWhite ? `${state.barricadesBuiltThisTurn}/${MAX_BARRICADES_PER_TURN}` : `0/${MAX_BARRICADES_PER_TURN}`;
 
-      // Cards
       for (const color of ['white', 'black']) {
         const container = document.getElementById(`${color}-cards`);
         const cards = state.players[color].cards;
@@ -1358,7 +1367,6 @@
         });
       }
 
-      // Mode bar
       const modeText = document.getElementById('modeText');
       const btnCancel = document.getElementById('btnCancelMode');
       if (state.mode === 'barricade') {
@@ -1386,7 +1394,6 @@
         btnCancel.classList.add('hidden');
       }
 
-      // Log
       const logEl = document.getElementById('logContainer');
       logEl.innerHTML = state.logs.map(l => `<div class="border-b border-slate-800/60 pb-0.5">${l}</div>`).join('');
     }
@@ -1397,231 +1404,222 @@
       renderPanels();
     }
 
-    // Event listeners globales
     document.getElementById('btnReset').addEventListener('click', resetGame);
     document.getElementById('btnRules').addEventListener('click', () => {
       document.getElementById('rulesModal').classList.remove('hidden');
     });
 
-    // Iniciar
     window.addEventListener('load', () => {
       state = createInitialState();
       renderAll();
     });
   </script>
 
-  <!-- Sincronización Multijugador Web en Tiempo Real -->
-  <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-    import { getFirestore, doc, setDoc, getDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+  <!-- Lógica WebRTC P2P (Sin Servidor / Sin Base de Datos) -->
+  <script>
+    (function () {
+      const rtcConfig = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
+      let pc = null;
+      let dc = null;
+      let myRole = null; // 'white' | 'black' | null
+      let isRemoteUpdate = false;
 
-    const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
-    const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+      const el = (id) => document.getElementById(id);
+      const statusEl = el('mpStatus');
+      const modal = el('p2pModal');
+      const msg = (t) => { el('p2pMsg').textContent = t; };
 
-    let db = null;
-    let auth = null;
-    let user = null;
-    let currentRoomCode = null;
-    let myRole = null; // 'white' | 'black' | null (local)
-    let unsubscribeRoom = null;
-    let isRemoteUpdate = false;
-
-    const statusEl = document.getElementById('mpStatus');
-    const btnCreate = document.getElementById('btnCreateRoom');
-    const btnJoin = document.getElementById('btnJoinRoom');
-    const btnLeave = document.getElementById('btnLeaveRoom');
-    const inputCode = document.getElementById('inputRoomCode');
-
-    async function ensureAuth() {
-      if (!firebaseConfig) {
-        statusEl.textContent = 'Sin conexión online disponible en este entorno.';
-        return false;
-      }
-      if (!db) {
-        const app = initializeApp(firebaseConfig);
-        db = getFirestore(app);
-        auth = getAuth(app);
-      }
-      if (!user) {
-        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-          const cred = await signInWithCustomToken(auth, __initial_auth_token);
-          user = cred.user;
-        } else {
-          const cred = await signInAnonymously(auth);
-          user = cred.user;
-        }
-      }
-      return true;
-    }
-
-    function generateCode() {
-      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-      let code = '';
-      for (let i = 0; i < 4; i++) {
-        code += chars[Math.floor(Math.random() * chars.length)];
-      }
-      return code;
-    }
-
-    function serializeState(s) {
-      return JSON.stringify({
-        board: s.board,
-        barricades: s.barricades,
-        turn: s.turn,
-        phase: s.phase,
-        hasMoved: s.hasMoved,
-        diceRolled: s.diceRolled,
-        diceValue: s.diceValue,
-        diceText: s.diceText,
-        barricadesBuiltThisTurn: s.barricadesBuiltThisTurn,
-        players: s.players,
-        winner: s.winner,
-        logs: s.logs
-      });
-    }
-
-    function applyRemoteState(data) {
-      if (!data || !data.stateJson) return;
-      const parsed = JSON.parse(data.stateJson);
-      isRemoteUpdate = true;
-      state = {
-        ...state,
-        ...parsed,
-        selectedCell: null,
-        validMoves: [],
-        mode: 'normal',
-        pendingBuyPiece: null,
-        pendingCardIndex: null,
-        pendingCardId: null,
-        teleportFirstPiece: null
-      };
-      renderAll();
-      if (myRole && state.turn !== myRole && !state.winner) {
-        document.querySelectorAll('.action-btn-white, .action-btn-black').forEach(btn => btn.disabled = true);
-        statusEl.textContent = `Sala ${currentRoomCode} · Eres ${myRole === 'white' ? 'BLANCO' : 'NEGRO'} · Esperando turno del rival...`;
-      } else if (myRole && !state.winner) {
-        statusEl.textContent = `Sala ${currentRoomCode} · Eres ${myRole === 'white' ? 'BLANCO' : 'NEGRO'} · ¡Es tu turno!`;
-      }
-      isRemoteUpdate = false;
-    }
-
-    async function pushStateToRoom() {
-      if (!currentRoomCode || !user || isRemoteUpdate) return;
-      try {
-        const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'chess_rooms', currentRoomCode);
-        await setDoc(roomRef, {
-          stateJson: serializeState(state),
-          updatedAt: Date.now()
-        }, { merge: true });
-      } catch (err) {
-        console.error('Error sincronizando sala:', err);
-      }
-    }
-
-    function listenToRoom(code) {
-      if (unsubscribeRoom) unsubscribeRoom();
-      const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'chess_rooms', code);
-      unsubscribeRoom = onSnapshot(roomRef, (snap) => {
-        if (!snap.exists()) return;
-        applyRemoteState(snap.data());
-      }, (err) => {
-        console.error('Error escuchando sala:', err);
-        statusEl.textContent = 'Error de conexión con la sala.';
-      });
-    }
-
-    function hookOnlineGuards() {
-      const origRenderAll = window.renderAll;
-      window.renderAll = function () {
-        origRenderAll();
-        if (myRole && state.turn !== myRole && !state.winner) {
-          document.querySelectorAll('.action-btn-white, .action-btn-black').forEach(btn => btn.disabled = true);
-        }
-        if (currentRoomCode && !isRemoteUpdate) {
-          pushStateToRoom();
-        }
-      };
-
-      const guardFn = (fnName) => {
-        const orig = window[fnName];
-        if (typeof orig !== 'function') return;
-        window[fnName] = function (...args) {
-          if (myRole && state.turn !== myRole && fnName !== 'resetGame') return;
-          return orig.apply(this, args);
-        };
-      };
-      ['rollDiceForTurn', 'goToShopPhase', 'toggleBarricadeMode', 'placeBarricade', 'startBuyPiece', 'buyRandomCard', 'activateCard', 'handleCellClick', 'endTurn'].forEach(guardFn);
-    }
-
-    btnCreate.addEventListener('click', async () => {
-      try {
-        const ok = await ensureAuth();
-        if (!ok) return;
-        const code = generateCode();
-        state = createInitialState();
-        const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'chess_rooms', code);
-        await setDoc(roomRef, {
-          hostId: user.uid,
-          guestId: null,
-          stateJson: serializeState(state),
-          updatedAt: Date.now()
+      function serializeState(s) {
+        return JSON.stringify({
+          board: s.board,
+          barricades: s.barricades,
+          turn: s.turn,
+          phase: s.phase,
+          hasMoved: s.hasMoved,
+          diceRolled: s.diceRolled,
+          diceValue: s.diceValue,
+          diceText: s.diceText,
+          barricadesBuiltThisTurn: s.barricadesBuiltThisTurn,
+          players: s.players,
+          winner: s.winner,
+          logs: s.logs
         });
-        currentRoomCode = code;
-        myRole = 'white';
-        inputCode.value = code;
-        btnLeave.classList.remove('hidden');
-        statusEl.textContent = `Sala ${code} creada · Eres BLANCO · Comparte el código ${code} con tu amigo.`;
-        listenToRoom(code);
-        renderAll();
-      } catch (err) {
-        console.error(err);
-        statusEl.textContent = 'No se pudo crear la sala.';
       }
-    });
 
-    btnJoin.addEventListener('click', async () => {
-      const code = inputCode.value.trim().toUpperCase();
-      if (!code) {
-        statusEl.textContent = 'Escribe un código de sala primero.';
-        return;
-      }
-      try {
-        const ok = await ensureAuth();
-        if (!ok) return;
-        const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'chess_rooms', code);
-        const snap = await getDoc(roomRef);
-        if (!snap.exists()) {
-          statusEl.textContent = `La sala ${code} no existe.`;
-          return;
+      function pushState() {
+        if (dc && dc.readyState === 'open' && !isRemoteUpdate) {
+          dc.send(JSON.stringify({ type: 'SYNC', stateJson: serializeState(state) }));
         }
-        await setDoc(roomRef, { guestId: user.uid }, { merge: true });
-        currentRoomCode = code;
+      }
+
+      function applyRemoteState(stateJson) {
+        const parsed = JSON.parse(stateJson);
+        isRemoteUpdate = true;
+        state = {
+          ...state,
+          ...parsed,
+          selectedCell: null,
+          validMoves: [],
+          mode: 'normal',
+          pendingBuyPiece: null,
+          pendingCardIndex: null,
+          pendingCardId: null,
+          teleportFirstPiece: null
+        };
+        renderAll();
+        updateTurnLockUI();
+        isRemoteUpdate = false;
+      }
+
+      function updateTurnLockUI() {
+        if (!myRole || state.winner) return;
+        const isMyTurn = state.turn === myRole;
+        if (!isMyTurn) {
+          document.querySelectorAll('.action-btn-white, .action-btn-black').forEach(b => b.disabled = true);
+          statusEl.textContent = `P2P · Eres ${myRole === 'white' ? 'BLANCO' : 'NEGRO'} · Esperando turno del rival...`;
+        } else {
+          statusEl.textContent = `P2P · Eres ${myRole === 'white' ? 'BLANCO' : 'NEGRO'} · ¡Es tu turno!`;
+        }
+      }
+
+      function waitICE(peer) {
+        return new Promise((resolve) => {
+          if (peer.iceGatheringState === 'complete') return resolve();
+          peer.addEventListener('icegatheringstatechange', () => {
+            if (peer.iceGatheringState === 'complete') resolve();
+          });
+        });
+      }
+
+      function setupChannel(channel) {
+        dc = channel;
+        dc.onopen = () => {
+          modal.classList.add('hidden');
+          el('btnOpenP2P').classList.add('hidden');
+          el('btnLeaveRoom').classList.remove('hidden');
+          if (myRole === 'white') {
+            state = createInitialState();
+            renderAll();
+            pushState();
+          }
+          updateTurnLockUI();
+        };
+        dc.onclose = () => {
+          statusEl.textContent = 'Rival desconectado (Modo local)';
+          myRole = null;
+          el('btnOpenP2P').classList.remove('hidden');
+          el('btnLeaveRoom').classList.add('hidden');
+        };
+        dc.onmessage = (e) => {
+          const data = JSON.parse(e.data);
+          if (data.type === 'SYNC') applyRemoteState(data.stateJson);
+        };
+      }
+
+      function hookGame() {
+        const origRender = window.renderAll;
+        window.renderAll = function () {
+          origRender();
+          updateTurnLockUI();
+          if (myRole && !isRemoteUpdate) pushState();
+        };
+
+        const guard = (name) => {
+          const orig = window[name];
+          if (typeof orig !== 'function') return;
+          window[name] = function (...args) {
+            if (myRole && state.turn !== myRole && name !== 'resetGame') return;
+            return orig.apply(this, args);
+          };
+        };
+        ['rollDiceForTurn', 'goToShopPhase', 'toggleBarricadeMode', 'placeBarricade', 'startBuyPiece', 'buyRandomCard', 'activateCard', 'handleCellClick', 'endTurn'].forEach(guard);
+      }
+
+      el('btnOpenP2P').onclick = () => {
+        el('p2pStep0').classList.remove('hidden');
+        el('p2pHostView').classList.add('hidden');
+        el('p2pGuestView').classList.add('hidden');
+        el('p2pGuestStep2').classList.add('hidden');
+        msg('');
+        modal.classList.remove('hidden');
+      };
+      el('btnCloseP2P').onclick = () => modal.classList.add('hidden');
+
+      el('btnP2PHost').onclick = async () => {
+        myRole = 'white';
+        el('p2pStep0').classList.add('hidden');
+        el('p2pHostView').classList.remove('hidden');
+        msg('Generando código de oferta...');
+        pc = new RTCPeerConnection(rtcConfig);
+        setupChannel(pc.createDataChannel('ajedrez12x12'));
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        await waitICE(pc);
+        el('txtOfferHost').value = btoa(JSON.stringify(pc.localDescription));
+        msg('Listo. Copia la Oferta y mándasela a tu amigo.');
+      };
+
+      el('btnP2PGuest').onclick = () => {
         myRole = 'black';
-        btnLeave.classList.remove('hidden');
-        statusEl.textContent = `Unido a la sala ${code} · Eres NEGRO.`;
-        listenToRoom(code);
-      } catch (err) {
-        console.error(err);
-        statusEl.textContent = 'No se pudo unir a la sala.';
-      }
-    });
+        el('p2pStep0').classList.add('hidden');
+        el('p2pGuestView').classList.remove('hidden');
+        msg('Pega la Oferta que te mandó el Host.');
+      };
 
-    btnLeave.addEventListener('click', () => {
-      if (unsubscribeRoom) {
-        unsubscribeRoom();
-        unsubscribeRoom = null;
-      }
-      currentRoomCode = null;
-      myRole = null;
-      btnLeave.classList.add('hidden');
-      statusEl.textContent = 'Modo local (2 jugadores en este dispositivo)';
-      renderAll();
-    });
+      el('btnCopyOffer').onclick = () => {
+        navigator.clipboard.writeText(el('txtOfferHost').value);
+        msg('Oferta copiada.');
+      };
 
-    window.addEventListener('load', () => {
-      hookOnlineGuards();
-    });
+      el('btnGenAnswer').onclick = async () => {
+        const raw = el('txtOfferGuest').value.trim();
+        if (!raw) return msg('Pega la oferta primero.');
+        try {
+          msg('Generando respuesta...');
+          pc = new RTCPeerConnection(rtcConfig);
+          pc.ondatachannel = (e) => setupChannel(e.channel);
+          await pc.setRemoteDescription(JSON.parse(atob(raw)));
+          const answer = await pc.createAnswer();
+          await pc.setLocalDescription(answer);
+          await waitICE(pc);
+          el('txtAnswerGuest').value = btoa(JSON.stringify(pc.localDescription));
+          el('p2pGuestStep2').classList.remove('hidden');
+          msg('Respuesta lista. Cópiala y mándala al Host.');
+        } catch {
+          msg('Código inválido.');
+        }
+      };
+
+      el('btnCopyAnswer').onclick = () => {
+        navigator.clipboard.writeText(el('txtAnswerGuest').value);
+        msg('Respuesta copiada. Esperando al Host...');
+      };
+
+      el('btnConnectHost').onclick = async () => {
+        const raw = el('txtAnswerHost').value.trim();
+        if (!raw) return msg('Pega la respuesta primero.');
+        try {
+          await pc.setRemoteDescription(JSON.parse(atob(raw)));
+          msg('Conectando...');
+        } catch {
+          msg('Código inválido.');
+        }
+      };
+
+      el('btnLeaveRoom').onclick = () => {
+        if (dc) dc.close();
+        if (pc) pc.close();
+        dc = null;
+        pc = null;
+        myRole = null;
+        el('btnOpenP2P').classList.remove('hidden');
+        el('btnLeaveRoom').classList.add('hidden');
+        statusEl.textContent = 'Modo local (2 jugadores en este dispositivo)';
+        renderAll();
+      };
+
+      window.addEventListener('load', hookGame);
+    })();
   </script>
 </body>
 </html>
