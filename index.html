@@ -1,0 +1,1627 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ajedrez Táctico: Barricadas, Dados y Cartas (12×12)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #0b0f19;
+      color: #f1f5f9;
+      user-select: none;
+    }
+
+    /* Board & Grid */
+    .board-wrapper {
+      position: relative;
+      width: 100%;
+      max-width: 680px;
+      aspect-ratio: 1 / 1;
+      margin: 0 auto;
+    }
+
+    .board-grid {
+      display: grid;
+      grid-template-columns: repeat(12, 1fr);
+      grid-template-rows: repeat(12, 1fr);
+      width: 100%;
+      height: 100%;
+      border: 3px solid #334155;
+      border-radius: 10px;
+      overflow: hidden;
+      background: #0f172a;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+    }
+
+    .cell {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background-color 0.12s ease;
+    }
+
+    .cell-light { background-color: #1e293b; }
+    .cell-dark  { background-color: #131b2c; }
+
+    .cell.zone-white { box-shadow: inset 0 0 0 1px rgba(59, 130, 246, 0.25); }
+    .cell.zone-black { box-shadow: inset 0 0 0 1px rgba(239, 68, 68, 0.25); }
+
+    .cell:hover { filter: brightness(1.18); }
+
+    .cell.selected {
+      background-color: rgba(234, 179, 8, 0.35) !important;
+      box-shadow: inset 0 0 0 2px #facc15;
+    }
+
+    .cell.valid-move::after {
+      content: '';
+      position: absolute;
+      width: 30%;
+      height: 30%;
+      border-radius: 9999px;
+      background: rgba(56, 189, 248, 0.78);
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.8);
+      pointer-events: none;
+    }
+
+    .cell.valid-capture {
+      box-shadow: inset 0 0 0 3px rgba(244, 63, 94, 0.88) !important;
+      background-color: rgba(244, 63, 94, 0.22) !important;
+    }
+
+    .cell.valid-spawn {
+      box-shadow: inset 0 0 0 2px rgba(34, 197, 94, 0.8) !important;
+      background-color: rgba(34, 197, 94, 0.2) !important;
+    }
+
+    .cell.valid-card-target {
+      box-shadow: inset 0 0 0 2px rgba(192, 132, 252, 0.9) !important;
+      background-color: rgba(168, 85, 247, 0.24) !important;
+    }
+
+    .piece-svg {
+      width: 78%;
+      height: 78%;
+      pointer-events: none;
+      filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.7));
+      transition: transform 0.15s ease;
+    }
+
+    .shield-ring {
+      position: absolute;
+      inset: 6%;
+      border-radius: 9999px;
+      border: 2px solid #38bdf8;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.8), inset 0 0 8px rgba(56, 189, 248, 0.4);
+      pointer-events: none;
+      animation: pulseShield 1.6s infinite;
+    }
+
+    @keyframes pulseShield {
+      0%, 100% { opacity: 0.75; transform: scale(1); }
+      50% { opacity: 1; transform: scale(1.04); }
+    }
+
+    /* Barricade Edge Layer */
+    .edges-layer {
+      position: absolute;
+      inset: 3px;
+      pointer-events: none;
+      z-index: 20;
+    }
+
+    .edge {
+      position: absolute;
+      border-radius: 9999px;
+      pointer-events: none;
+      transition: all 0.12s ease;
+    }
+
+    .edge.owner-white {
+      background: #3b82f6;
+      box-shadow: 0 0 10px rgba(59, 130, 246, 0.95), 0 0 3px #93c5fd;
+    }
+
+    .edge.owner-black {
+      background: #ef4444;
+      box-shadow: 0 0 10px rgba(239, 68, 68, 0.95), 0 0 3px #fca5a5;
+    }
+
+    .edge.interactive {
+      pointer-events: auto;
+      cursor: pointer;
+    }
+
+    .edge.valid-build-white {
+      background: rgba(59, 130, 246, 0.35);
+      border: 1px dashed #60a5fa;
+    }
+
+    .edge.valid-build-black {
+      background: rgba(239, 68, 68, 0.35);
+      border: 1px dashed #f87171;
+    }
+
+    .edge.valid-build-white:hover {
+      background: rgba(96, 165, 250, 0.9);
+      box-shadow: 0 0 12px rgba(96, 165, 250, 1);
+    }
+
+    .edge.valid-build-black:hover {
+      background: rgba(248, 113, 113, 0.9);
+      box-shadow: 0 0 12px rgba(248, 113, 113, 1);
+    }
+
+    /* Explosion FX */
+    .fx-blast {
+      position: absolute;
+      inset: 0;
+      border-radius: 6px;
+      background: radial-gradient(circle, rgba(251, 146, 60, 0.9), rgba(239, 68, 68, 0.4), transparent);
+      animation: blastAnim 0.6s ease-out forwards;
+      pointer-events: none;
+      z-index: 30;
+    }
+
+    @keyframes blastAnim {
+      0% { transform: scale(0.3); opacity: 1; }
+      100% { transform: scale(1.4); opacity: 0; }
+    }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Top Header -->
+  <header class="w-full bg-slate-900/90 border-b border-slate-800 px-4 py-3 sticky top-0 z-40 backdrop-blur">
+    <div class="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-500 via-purple-500 to-red-500 flex items-center justify-center shadow-lg font-extrabold text-white text-lg">
+          ⚔
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold tracking-tight text-white leading-tight">
+            Ajedrez Táctico <span class="text-slate-400 font-medium text-xs sm:text-sm">12×12</span>
+          </h1>
+          <p class="text-[11px] sm:text-xs text-slate-400">
+            Hotseat 2 jugadores · Barricadas en aristas · Dados · Cartas de poder
+          </p>
+        </div>
+      </div>
+
+      <!-- Current Turn Indicator -->
+      <div id="turnBanner" class="flex items-center gap-2.5 px-4 py-1.5 rounded-full border text-sm font-semibold transition-all">
+        <span id="turnDot" class="w-2.5 h-2.5 rounded-full"></span>
+        <span id="turnText">Turno: BLANCO</span>
+        <span class="text-slate-500">|</span>
+        <span id="diceHeaderBadge" class="text-xs font-mono bg-slate-800 px-2 py-0.5 rounded-full text-amber-300">
+          Dado: Sin lanzar
+        </span>
+      </div>
+
+      <!-- Quick Controls -->
+      <div class="flex items-center gap-2">
+        <button id="btnRules" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200 transition">
+          Reglas
+        </button>
+        <button id="btnReset" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-rose-900/60 border border-slate-700 hover:border-rose-600/60 text-xs font-medium text-slate-200 transition">
+          Reiniciar
+        </button>
+      </div>
+    </div>
+
+    <!-- Online Multiplayer Bar -->
+    <div id="mpBar" class="max-w-[1440px] mx-auto mt-2.5 pt-2.5 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div class="flex items-center gap-2 flex-wrap">
+        <span class="px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-slate-300 font-semibold">🌐 Multijugador Web</span>
+        <span id="mpStatus" class="text-slate-400">Modo local (2 jugadores en este dispositivo)</span>
+      </div>
+      <div class="flex items-center gap-2 flex-wrap">
+        <button id="btnCreateRoom" class="px-3 py-1 rounded-lg bg-emerald-600/90 hover:bg-emerald-500 text-white font-semibold transition">
+          Crear Sala Online
+        </button>
+        <div class="flex items-center gap-1">
+          <input id="inputRoomCode" type="text" maxlength="6" placeholder="CÓDIGO" class="w-24 px-2 py-1 rounded-lg bg-slate-950 border border-slate-700 text-white uppercase font-mono text-center focus:outline-none focus:border-blue-500" />
+          <button id="btnJoinRoom" class="px-3 py-1 rounded-lg bg-blue-600/90 hover:bg-blue-500 text-white font-semibold transition">
+            Unirse
+          </button>
+        </div>
+        <button id="btnLeaveRoom" class="hidden px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-rose-900/60 border border-slate-700 text-slate-200 font-semibold transition">
+          Salir de sala
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Game Area -->
+  <main class="flex-1 max-w-[1440px] w-full mx-auto p-3 sm:p-4 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+
+    <!-- LEFT PANEL: NEGRO (Top side player) -->
+    <aside id="panel-black" class="lg:col-span-3 bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-xl flex flex-col gap-3 order-2 lg:order-1 transition-all">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span class="w-3.5 h-3.5 rounded-full bg-red-500 shadow-[0_0_8px_#ef4444]"></span>
+          <h2 class="font-bold text-base text-red-400">Jugador NEGRO</h2>
+        </div>
+        <span class="text-[11px] px-2 py-0.5 rounded bg-red-950/60 border border-red-800/60 text-red-300">Arriba (Filas 1-2)</span>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2">
+        <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-2.5">
+          <div class="text-[10px] uppercase tracking-wider text-slate-400">Puntos Invocación</div>
+          <div id="black-points" class="text-2xl font-extrabold text-amber-400 leading-tight">5</div>
+        </div>
+        <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-2.5">
+          <div class="text-[10px] uppercase tracking-wider text-slate-400">Barricadas Turno</div>
+          <div id="black-barricades" class="text-2xl font-extrabold text-red-400 leading-tight">0/3</div>
+        </div>
+      </div>
+
+      <!-- Cards in hand -->
+      <div>
+        <div class="flex items-center justify-between mb-1.5">
+          <span class="text-xs font-semibold text-slate-300">Cartas de Poder (Visibles)</span>
+          <span id="black-card-count" class="text-[11px] text-slate-400">0</span>
+        </div>
+        <div id="black-cards" class="flex flex-col gap-1.5 min-h-[54px] bg-slate-950/50 border border-slate-800/80 rounded-xl p-2">
+          <span class="text-xs text-slate-500 italic text-center py-2">Sin cartas</span>
+        </div>
+      </div>
+
+      <!-- Shop & Actions (for Black) -->
+      <div class="border-t border-slate-800 pt-3 flex flex-col gap-2">
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Acciones (Negro)</div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button id="btn-roll-black" onclick="rollDiceForTurn()" class="action-btn-black px-2.5 py-2 rounded-xl bg-amber-600/90 hover:bg-amber-500 text-white text-xs font-semibold transition disabled:opacity-35 disabled:cursor-not-allowed">
+            🎲 Lanzar Dado
+          </button>
+          <button id="btn-barricade-black" onclick="toggleBarricadeMode()" class="action-btn-black px-2.5 py-2 rounded-xl bg-red-600/85 hover:bg-red-500 text-white text-xs font-semibold transition disabled:opacity-35 disabled:cursor-not-allowed">
+            🧱 Barricada (2)
+          </button>
+          <button id="btn-goto-shop-black" onclick="goToShopPhase()" class="action-btn-black px-2.5 py-2 rounded-xl bg-indigo-600/85 hover:bg-indigo-500 text-white text-xs font-semibold transition disabled:opacity-35 disabled:cursor-not-allowed">
+            🛒 Ir a Tienda
+          </button>
+          <button id="btn-end-black" onclick="endTurn()" class="action-btn-black px-2.5 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-white text-xs font-semibold transition disabled:opacity-35 disabled:cursor-not-allowed">
+            ⏭ Finalizar Turno
+          </button>
+        </div>
+
+        <button id="btn-buy-card-black" onclick="buyRandomCard()" class="action-btn-black w-full px-2.5 py-2 rounded-xl bg-purple-600/85 hover:bg-purple-500 text-white text-xs font-semibold transition disabled:opacity-35 disabled:cursor-not-allowed">
+          🃏 Comprar Carta de Poder (5 pts)
+        </button>
+
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mt-1">Tienda de Piezas (Fase 3)</div>
+        <div class="grid grid-cols-3 gap-1.5">
+          <button onclick="startBuyPiece('p')" class="shop-piece-black action-btn-black px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-medium text-slate-200 transition disabled:opacity-35 disabled:cursor-not-allowed">♟ Peón (1)</button>
+          <button onclick="startBuyPiece('b')" class="shop-piece-black action-btn-black px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-medium text-slate-200 transition disabled:opacity-35 disabled:cursor-not-allowed">♝ Alfil (3)</button>
+          <button onclick="startBuyPiece('n')" class="shop-piece-black action-btn-black px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-medium text-slate-200 transition disabled:opacity-35 disabled:cursor-not-allowed">♞ Caballo (3)</button>
+          <button onclick="startBuyPiece('r')" class="shop-piece-black action-btn-black px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-medium text-slate-200 transition disabled:opacity-35 disabled:cursor-not-allowed">♜ Torre (5)</button>
+          <button onclick="startBuyPiece('q')" class="shop-piece-black action-btn-black col-span-2 px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-medium text-amber-300 transition disabled:opacity-35 disabled:cursor-not-allowed">♛ Reina (10)</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- CENTER: 12x12 BOARD -->
+    <section class="lg:col-span-6 flex flex-col items-center gap-3 order-1 lg:order-2 w-full">
+      <!-- Phase Progress Bar -->
+      <div class="w-full max-w-[680px] grid grid-cols-3 gap-2">
+        <div id="phase-step-1" class="rounded-xl border px-3 py-2 text-center transition-all">
+          <div class="text-[10px] uppercase tracking-wider font-bold">Fase 1</div>
+          <div class="text-xs font-semibold">🎲 Dado &amp; Mover</div>
+        </div>
+        <div id="phase-step-2" class="rounded-xl border px-3 py-2 text-center transition-all">
+          <div class="text-[10px] uppercase tracking-wider font-bold">Fase 2</div>
+          <div class="text-xs font-semibold">🧱 Barricadas</div>
+        </div>
+        <div id="phase-step-3" class="rounded-xl border px-3 py-2 text-center transition-all">
+          <div class="text-[10px] uppercase tracking-wider font-bold">Fase 3</div>
+          <div class="text-xs font-semibold">🛒 Tienda / Fin</div>
+        </div>
+      </div>
+
+      <!-- Active mode hint bar -->
+      <div id="modeBar" class="w-full max-w-[680px] bg-slate-900 border border-slate-800 rounded-xl px-3.5 py-2 flex items-center justify-between text-xs gap-2">
+        <span id="modeText" class="text-slate-300 font-medium">Fase 1: primero lanza el dado para poder mover una pieza.</span>
+        <button id="btnCancelMode" onclick="cancelActiveMode()" class="hidden px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[11px] font-semibold">
+          Cancelar
+        </button>
+      </div>
+
+      <!-- Board Container -->
+      <div class="board-wrapper">
+        <div id="board" class="board-grid"></div>
+        <div id="edgesLayer" class="edges-layer"></div>
+      </div>
+
+      <!-- Compact Battle Log -->
+      <div class="w-full max-w-[680px] bg-slate-900/90 border border-slate-800 rounded-2xl p-3">
+        <div class="flex items-center justify-between mb-1.5">
+          <span class="text-xs font-semibold text-slate-300">Registro de jugadas</span>
+          <span class="text-[11px] text-slate-500">Últimas acciones</span>
+        </div>
+        <div id="logContainer" class="max-h-28 overflow-y-auto flex flex-col gap-1 text-xs font-mono text-slate-300 pr-1"></div>
+      </div>
+    </section>
+
+    <!-- RIGHT PANEL: BLANCO (Bottom side player) -->
+    <aside id="panel-white" class="lg:col-span-3 bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-xl flex flex-col gap-3 order-3 transition-all">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span class="w-3.5 h-3.5 rounded-full bg-blue-500 shadow-[0_0_8px_#3b82f6]"></span>
+          <h2 class="font-bold text-base text-blue-400">Jugador BLANCO</h2>
+        </div>
+        <span class="text-[11px] px-2 py-0.5 rounded bg-blue-950/60 border border-blue-800/60 text-blue-300">Abajo (Filas 11-12)</span>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2">
+        <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-2.5">
+          <div class="text-[10px] uppercase tracking-wider text-slate-400">Puntos Invocación</div>
+          <div id="white-points" class="text-2xl font-extrabold text-amber-400 leading-tight">5</div>
+        </div>
+        <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-2.5">
+          <div class="text-[10px] uppercase tracking-wider text-slate-400">Barricadas Turno</div>
+          <div id="white-barricades" class="text-2xl font-extrabold text-blue-400 leading-tight">0/3</div>
+        </div>
+      </div>
+
+      <!-- Cards in hand -->
+      <div>
+        <div class="flex items-center justify-between mb-1.5">
+          <span class="text-xs font-semibold text-slate-300">Cartas de Poder (Visibles)</span>
+          <span id="white-card-count" class="text-[11px] text-slate-400">0</span>
+        </div>
+        <div id="white-cards" class="flex flex-col gap-1.5 min-h-[54px] bg-slate-950/50 border border-slate-800/80 rounded-xl p-2">
+          <span class="text-xs text-slate-500 italic text-center py-2">Sin cartas</span>
+        </div>
+      </div>
+
+      <!-- Shop & Actions (for White) -->
+      <div class="border-t border-slate-800 pt-3 flex flex-col gap-2">
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Acciones (Blanco)</div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button id="btn-roll-white" onclick="rollDiceForTurn()" class="action-btn-white px-2.5 py-2 rounded-xl bg-amber-600/90 hover:bg-amber-500 text-white text-xs font-semibold transition disabled:opacity-35 disabled:cursor-not-allowed">
+            🎲 Lanzar Dado
+          </button>
+          <button id="btn-barricade-white" onclick="toggleBarricadeMode()" class="action-btn-white px-2.5 py-2 rounded-xl bg-blue-600/85 hover:bg-blue-500 text-white text-xs font-semibold transition disabled:opacity-35 disabled:cursor-not-allowed">
+            🧱 Barricada (2)
+          </button>
+          <button id="btn-goto-shop-white" onclick="goToShopPhase()" class="action-btn-white px-2.5 py-2 rounded-xl bg-indigo-600/85 hover:bg-indigo-500 text-white text-xs font-semibold transition disabled:opacity-35 disabled:cursor-not-allowed">
+            🛒 Ir a Tienda
+          </button>
+          <button id="btn-end-white" onclick="endTurn()" class="action-btn-white px-2.5 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-white text-xs font-semibold transition disabled:opacity-35 disabled:cursor-not-allowed">
+            ⏭ Finalizar Turno
+          </button>
+        </div>
+
+        <button id="btn-buy-card-white" onclick="buyRandomCard()" class="action-btn-white w-full px-2.5 py-2 rounded-xl bg-purple-600/85 hover:bg-purple-500 text-white text-xs font-semibold transition disabled:opacity-35 disabled:cursor-not-allowed">
+          🃏 Comprar Carta de Poder (5 pts)
+        </button>
+
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mt-1">Tienda de Piezas (Fase 3)</div>
+        <div class="grid grid-cols-3 gap-1.5">
+          <button onclick="startBuyPiece('p')" class="shop-piece-white action-btn-white px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-medium text-slate-200 transition disabled:opacity-35 disabled:cursor-not-allowed">♟ Peón (1)</button>
+          <button onclick="startBuyPiece('b')" class="shop-piece-white action-btn-white px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-medium text-slate-200 transition disabled:opacity-35 disabled:cursor-not-allowed">♝ Alfil (3)</button>
+          <button onclick="startBuyPiece('n')" class="shop-piece-white action-btn-white px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-medium text-slate-200 transition disabled:opacity-35 disabled:cursor-not-allowed">♞ Caballo (3)</button>
+          <button onclick="startBuyPiece('r')" class="shop-piece-white action-btn-white px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-medium text-slate-200 transition disabled:opacity-35 disabled:cursor-not-allowed">♜ Torre (5)</button>
+          <button onclick="startBuyPiece('q')" class="shop-piece-white action-btn-white col-span-2 px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-medium text-amber-300 transition disabled:opacity-35 disabled:cursor-not-allowed">♛ Reina (10)</button>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Victory Overlay Modal -->
+  <div id="victoryModal" class="hidden fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-3xl p-6 sm:p-8 max-w-md w-full text-center shadow-2xl">
+      <div class="text-5xl mb-3">👑</div>
+      <h2 id="victoryTitle" class="text-2xl sm:text-3xl font-extrabold text-white mb-2">¡Victoria!</h2>
+      <p id="victorySub" class="text-slate-300 text-sm mb-6">El Rey enemigo ha caído.</p>
+      <button onclick="resetGame()" class="w-full py-3 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold text-sm transition shadow-lg">
+        Jugar nueva partida
+      </button>
+    </div>
+  </div>
+
+  <!-- Rules Modal -->
+  <div id="rulesModal" class="hidden fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-3xl p-6 max-w-lg w-full max-h-[85vh] overflow-y-auto shadow-2xl">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-lg font-bold text-white">Reglas Rápidas del Demo</h3>
+        <button onclick="document.getElementById('rulesModal').classList.add('hidden')" class="text-slate-400 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+      <ul class="text-xs sm:text-sm text-slate-300 space-y-2 list-disc pl-5">
+        <li><strong>Fases del Turno (estrictas):</strong> (1) Lanza el dado (1–6) y realiza <strong>1 solo movimiento</strong> → (2) Construye hasta 3 barricadas → (3) Compra piezas y cartas en la Tienda y finaliza el turno.</li>
+        <li><strong>Cartas bloqueadas al adquirirlas:</strong> Las cartas compradas o ganadas en este turno quedan marcadas con 🔒 y solo se pueden usar a partir de tu próximo turno.</li>
+        <li><strong>Tablero 12×12:</strong> Blanco (abajo) y Negro (arriba). Se gana capturando al <strong>Rey</strong> enemigo.</li>
+        <li><strong>Alcance con Dado (máx. 8):</strong> Alfil, Torre y Reina tienen base 4 + el dado (1 a 6) hasta un tope de 8 casillas.</li>
+        <li><strong>Peón:</strong> Avanza 1 (o captura en diagonal). Cruzar una barricada enemiga cuesta 2 puntos de distancia (necesita dado ≥ 2).</li>
+        <li><strong>Caballo:</strong> Movimiento en L clásico. <strong>Salta piezas y barricadas</strong> sin penalización.</li>
+        <li><strong>Barricadas en Aristas (2 pts, máx 3/turno):</strong> Son intangibles para su dueño y restan 2 de alcance al enemigo. Se construyen en las 4 aristas de una Torre propia, en tu primera línea frontal o conectadas en serie a una barricada propia.</li>
+        <li><strong>Economía:</strong> Empiezas con 5 pts y recibes <strong>+2 pts automáticamente al iniciar cada turno</strong>. Capturar piezas da su costo base: Peón 1, Alfil 3, Caballo 3, Torre 5, Reina 10.</li>
+        <li><strong>Cartas de Poder (5 pts o gratis al eliminar la Reina):</strong> Explosión, Escudo Total, Teletransporte, Dado Doble y Empujón.</li>
+      </ul>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // CONSTANTES Y DEFINICIONES
+    // =========================================================================
+    const BOARD_SIZE = 12;
+    const MAX_GLOBAL_RANGE = 8;
+    const BARRICADE_COST = 2;
+    const MAX_BARRICADES_PER_TURN = 3;
+    const CARD_COST = 5;
+
+    const PIECE_INFO = {
+      p: { name: 'Peón', cost: 1 },
+      b: { name: 'Alfil', cost: 3 },
+      n: { name: 'Caballo', cost: 3 },
+      r: { name: 'Torre', cost: 5 },
+      q: { name: 'Reina', cost: 10 },
+      k: { name: 'Rey', cost: 0 }
+    };
+
+    const CARD_POOL = [
+      { id: 'explosion', name: 'Explosión', icon: '💥', desc: 'Radio 2: destruye barricadas y elimina peones.' },
+      { id: 'shield', name: 'Escudo Total', icon: '🛡️', desc: 'Inmunidad a 1 pieza propia por 1 turno.' },
+      { id: 'teleport', name: 'Teletransporte', icon: '🌀', desc: 'Intercambia de lugar 2 de tus piezas.' },
+      { id: 'doubleDice', name: 'Dado Doble', icon: '🎲', desc: 'Tira 2 dados y suma al alcance actual.' },
+      { id: 'push', name: 'Empujón', icon: '💨', desc: 'Empuja una pieza rival hacia atrás.' }
+    ];
+
+    // SVGs nítidos para cada pieza
+    function getPieceSVG(type, color) {
+      const fill = color === 'white' ? '#dbeafe' : '#fee2e2';
+      const stroke = color === 'white' ? '#1d4ed8' : '#b91c1c';
+      const accent = color === 'white' ? '#3b82f6' : '#ef4444';
+      const paths = {
+        k: `<path d="M12 2v4M10 4h4M8 21h8l-1-3H9l-1 3zm1-5h6l1.5-5.5c.4-1.4-.6-2.5-2-2.5-.9 0-1.7.5-2.1 1.2L12 10l-.4-.8C11.2 8.5 10.4 8 9.5 8c-1.4 0-2.4 1.1-2 2.5L9 16z" fill="${fill}" stroke="${stroke}" stroke-width="1.6" stroke-linejoin="round"/>`,
+        q: `<path d="M4 19h16l-1-3H5l-1 3zm1.5-5h13l1.5-7-4.5 3L12 4 8.5 10 4 7l1.5 7z" fill="${fill}" stroke="${stroke}" stroke-width="1.6" stroke-linejoin="round"/><circle cx="4" cy="6" r="1.2" fill="${accent}"/><circle cx="12" cy="3" r="1.2" fill="${accent}"/><circle cx="20" cy="6" r="1.2" fill="${accent}"/>`,
+        r: `<path d="M6 21h12v-2H6v2zm1-4h10l-1-8H8l-1 8zm-1-8h12V5h-2v2h-2V5h-2v2h-2V5H6v4z" fill="${fill}" stroke="${stroke}" stroke-width="1.6" stroke-linejoin="round"/>`,
+        b: `<path d="M8 21h8v-2H8v2zm1-4h6l1-4c0-3-2-6-4-7-2 1-4 4-4 7l1 4z" fill="${fill}" stroke="${stroke}" stroke-width="1.6" stroke-linejoin="round"/><circle cx="12" cy="4.2" r="1.5" fill="${accent}" stroke="${stroke}" stroke-width="1"/><path d="M10.5 11.5l3-3" stroke="${stroke}" stroke-width="1.4" stroke-linecap="round"/>`,
+        n: `<path d="M7 21h11v-2H7v2zm2-4h7l1-5c0-3-1.5-6-5-7l-1.5 1.5L9 6l-.5 2.5L6 10l1.5 2L10 11l-1 6z" fill="${fill}" stroke="${stroke}" stroke-width="1.6" stroke-linejoin="round"/><circle cx="10.5" cy="8.8" r="0.9" fill="${stroke}"/>`,
+        p: `<path d="M7 21h10l-1-2.5H8L7 21zm1.5-4.5h7L14 11h-4l-1.5 5.5z" fill="${fill}" stroke="${stroke}" stroke-width="1.6" stroke-linejoin="round"/><circle cx="12" cy="7.5" r="3" fill="${fill}" stroke="${stroke}" stroke-width="1.6"/>`
+      };
+      return `<svg viewBox="0 0 24 24" class="piece-svg">${paths[type]}</svg>`;
+    }
+
+    // =========================================================================
+    // ESTADO DEL JUEGO
+    // =========================================================================
+    let state = null;
+
+    function createInitialState() {
+      const board = Array.from({ length: BOARD_SIZE }, () => Array(BOARD_SIZE).fill(null));
+
+      // Negro (arriba: filas 0 y 1)
+      board[0][3] = { type: 'b', color: 'black', shielded: false };
+      board[0][5] = { type: 'q', color: 'black', shielded: false };
+      board[0][6] = { type: 'k', color: 'black', shielded: false };
+      board[0][8] = { type: 'b', color: 'black', shielded: false };
+      board[1][3] = { type: 'p', color: 'black', shielded: false };
+      board[1][4] = { type: 'p', color: 'black', shielded: false };
+      board[1][7] = { type: 'p', color: 'black', shielded: false };
+      board[1][8] = { type: 'p', color: 'black', shielded: false };
+
+      // Blanco (abajo: filas 10 y 11)
+      board[11][3] = { type: 'b', color: 'white', shielded: false };
+      board[11][5] = { type: 'q', color: 'white', shielded: false };
+      board[11][6] = { type: 'k', color: 'white', shielded: false };
+      board[11][8] = { type: 'b', color: 'white', shielded: false };
+      board[10][3] = { type: 'p', color: 'white', shielded: false };
+      board[10][4] = { type: 'p', color: 'white', shielded: false };
+      board[10][7] = { type: 'p', color: 'white', shielded: false };
+      board[10][8] = { type: 'p', color: 'white', shielded: false };
+
+      return {
+        board,
+        // barricades: Map-like object: key "h_r_c" (between r,c and r+1,c) or "v_r_c" (between r,c and r,c+1) => 'white' | 'black'
+        barricades: {},
+        turn: 'white',
+        phase: 'move', // 'move' (Fase 1) | 'barricade' (Fase 2) | 'shop' (Fase 3)
+        hasMoved: false,
+        diceRolled: false,
+        diceValue: 0,
+        diceText: 'Sin lanzar',
+        barricadesBuiltThisTurn: 0,
+        players: {
+          white: { points: 5, cards: [] },
+          black: { points: 5, cards: [] }
+        },
+        selectedCell: null, // {r, c}
+        validMoves: [], // [{r, c, isCapture}]
+        mode: 'normal', // 'normal' | 'barricade' | 'buyPiece' | 'card'
+        pendingBuyPiece: null, // 'p' | 'b' | 'n' | 'r' | 'q'
+        pendingCardIndex: null,
+        pendingCardId: null,
+        teleportFirstPiece: null, // {r, c}
+        winner: null,
+        logs: ['¡Partida iniciada! Blanco comienza en Fase 1: tira el dado para mover.']
+      };
+    }
+
+    function addLog(msg) {
+      state.logs.unshift(msg);
+      if (state.logs.length > 30) state.logs.pop();
+    }
+
+    function otherColor(color) {
+      return color === 'white' ? 'black' : 'white';
+    }
+
+    // =========================================================================
+    // DADOS, BARRICADAS Y MOVIMIENTO
+    // =========================================================================
+    function rollDiceForTurn() {
+      if (state.winner || state.phase !== 'move') return;
+      if (state.diceRolled) {
+        addLog(`Ya lanzaste el dado este turno (${state.diceValue}).`);
+        renderAll();
+        return;
+      }
+      const val = Math.floor(Math.random() * 6) + 1;
+      state.diceRolled = true;
+      state.diceValue = val;
+      state.diceText = `+${val}`;
+      addLog(`${state.turn.toUpperCase()} lanzó el dado y sacó un ${val}. Ahora puede realizar 1 movimiento.`);
+      if (state.selectedCell) {
+        state.validMoves = computeValidMoves(state.selectedCell.r, state.selectedCell.c);
+      }
+      renderAll();
+    }
+
+    function goToShopPhase() {
+      if (state.winner || state.phase !== 'barricade') return;
+      cancelActiveMode();
+      state.phase = 'shop';
+      addLog(`${state.turn.toUpperCase()} pasó a la Fase 3: Tienda y Fin de Turno.`);
+      renderAll();
+    }
+
+    // Devuelve la clave de la arista entre dos casillas ortogonalmente adyacentes
+    function getEdgeKey(r1, c1, r2, c2) {
+      if (r1 === r2 && Math.abs(c1 - c2) === 1) {
+        return `v_${r1}_${Math.min(c1, c2)}`;
+      }
+      if (c1 === c2 && Math.abs(r1 - r2) === 1) {
+        return `h_${Math.min(r1, r2)}_${c1}`;
+      }
+      return null;
+    }
+
+    // Verifica si hay una barricada enemiga entre (r1,c1) y (r2,c2)
+    function countEnemyBarricadesBetween(r1, c1, r2, c2, myColor) {
+      const enemy = otherColor(myColor);
+      // Movimiento ortogonal
+      if (r1 === r2 || c1 === c2) {
+        const key = getEdgeKey(r1, c1, r2, c2);
+        return key && state.barricades[key] === enemy ? 1 : 0;
+      }
+      // Movimiento diagonal: revisa las aristas adyacentes al paso diagonal
+      const e1 = getEdgeKey(r1, c1, r1, c2);
+      const e2 = getEdgeKey(r1, c2, r2, c2);
+      const e3 = getEdgeKey(r1, c1, r2, c1);
+      const e4 = getEdgeKey(r2, c1, r2, c2);
+      let blockedSide1 = (e1 && state.barricades[e1] === enemy) || (e2 && state.barricades[e2] === enemy);
+      let blockedSide2 = (e3 && state.barricades[e3] === enemy) || (e4 && state.barricades[e4] === enemy);
+      return (blockedSide1 && blockedSide2) ? 1 : 0;
+    }
+
+    function computeValidMoves(r, c) {
+      const piece = state.board[r][c];
+      if (!piece || piece.color !== state.turn) return [];
+
+      const moves = [];
+      const diceBonus = state.diceValue || 0;
+      const enemy = otherColor(piece.color);
+
+      // Peón
+      if (piece.type === 'p') {
+        const dir = piece.color === 'white' ? -1 : 1;
+        const nr = r + dir;
+        if (nr >= 0 && nr < BOARD_SIZE) {
+          // Avance recto 1
+          if (!state.board[nr][c]) {
+            const barCost = countEnemyBarricadesBetween(r, c, nr, c, piece.color) * 2;
+            const totalPower = 1 + diceBonus;
+            if (totalPower >= 1 + barCost) {
+              moves.push({ r: nr, c, isCapture: false });
+            }
+          }
+          // Capturas diagonales
+          for (const dc of [-1, 1]) {
+            const nc = c + dc;
+            if (nc >= 0 && nc < BOARD_SIZE) {
+              const target = state.board[nr][nc];
+              if (target && target.color === enemy && !target.shielded) {
+                const barCost = countEnemyBarricadesBetween(r, c, nr, nc, piece.color) * 2;
+                const totalPower = 1 + diceBonus;
+                if (totalPower >= 1 + barCost) {
+                  moves.push({ r: nr, c: nc, isCapture: true });
+                }
+              }
+            }
+          }
+        }
+        return moves;
+      }
+
+      // Caballo (salta piezas y barricadas sin penalización)
+      if (piece.type === 'n') {
+        const jumps = [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]];
+        for (const [dr, dc] of jumps) {
+          const nr = r + dr, nc = c + dc;
+          if (nr < 0 || nr >= BOARD_SIZE || nc < 0 || nc >= BOARD_SIZE) continue;
+          const target = state.board[nr][nc];
+          if (!target) {
+            moves.push({ r: nr, c: nc, isCapture: false });
+          } else if (target.color === enemy && !target.shielded) {
+            moves.push({ r: nr, c: nc, isCapture: true });
+          }
+        }
+        return moves;
+      }
+
+      // Rey (1 casilla en cualquier dirección)
+      if (piece.type === 'k') {
+        for (let dr = -1; dr <= 1; dr++) {
+          for (let dc = -1; dc <= 1; dc++) {
+            if (dr === 0 && dc === 0) continue;
+            const nr = r + dr, nc = c + dc;
+            if (nr < 0 || nr >= BOARD_SIZE || nc < 0 || nc >= BOARD_SIZE) continue;
+            const target = state.board[nr][nc];
+            if (target && (target.color === piece.color || target.shielded)) continue;
+            const barCost = countEnemyBarricadesBetween(r, c, nr, nc, piece.color) * 2;
+            if (1 + diceBonus >= 1 + barCost) {
+              moves.push({ r: nr, c: nc, isCapture: !!target });
+            }
+          }
+        }
+        return moves;
+      }
+
+      // Alfil, Torre y Reina (base 4 + dado, máx 8, barricada enemiga resta 2)
+      const dirs = [];
+      if (piece.type === 'b' || piece.type === 'q') dirs.push([-1,-1],[-1,1],[1,-1],[1,1]);
+      if (piece.type === 'r' || piece.type === 'q') dirs.push([-1,0],[1,0],[0,-1],[0,1]);
+
+      const maxRange = Math.min(MAX_GLOBAL_RANGE, 4 + diceBonus);
+
+      for (const [dr, dc] of dirs) {
+        let remaining = maxRange;
+        let curR = r, curC = c;
+        while (remaining >= 1) {
+          const nr = curR + dr;
+          const nc = curC + dc;
+          if (nr < 0 || nr >= BOARD_SIZE || nc < 0 || nc >= BOARD_SIZE) break;
+
+          const barCount = countEnemyBarricadesBetween(curR, curC, nr, nc, piece.color);
+          const stepCost = 1 + barCount * 2;
+          if (remaining < stepCost) break;
+
+          remaining -= stepCost;
+          const target = state.board[nr][nc];
+          if (!target) {
+            moves.push({ r: nr, c: nc, isCapture: false });
+          } else {
+            if (target.color === enemy && !target.shielded) {
+              moves.push({ r: nr, c: nc, isCapture: true });
+            }
+            break; // no atraviesa piezas
+          }
+          curR = nr;
+          curC = nc;
+        }
+      }
+
+      return moves;
+    }
+
+    // =========================================================================
+    // REGLAS DE COLOCACIÓN DE BARRICADAS EN ARISTAS
+    // =========================================================================
+    function getEdgeVertices(edgeKey) {
+      const [type, rStr, cStr] = edgeKey.split('_');
+      const r = Number(rStr), c = Number(cStr);
+      if (type === 'h') {
+        // Borde horizontal entre (r,c) y (r+1,c) -> vértices (r+1, c) y (r+1, c+1)
+        return [`${r+1},${c}`, `${r+1},${c+1}`];
+      } else {
+        // Borde vertical entre (r,c) y (r,c+1) -> vértices (r, c+1) y (r+1, c+1)
+        return [`${r},${c+1}`, `${r+1},${c+1}`];
+      }
+    }
+
+    function isValidBarricadeEdge(edgeKey, color) {
+      if (state.barricades[edgeKey]) return false; // ya ocupada
+
+      const [type, rStr, cStr] = edgeKey.split('_');
+      const r = Number(rStr), c = Number(cStr);
+
+      // 1. Primera línea propia (Blanco: fila 10; Negro: fila 1)
+      if (color === 'white') {
+        if (type === 'h' && (r === 9 || r === 10)) return true;
+        if (type === 'v' && r === 10) return true;
+      } else {
+        if (type === 'h' && (r === 0 || r === 1)) return true;
+        if (type === 'v' && r === 1) return true;
+      }
+
+      // 2. Cualquiera de las 4 aristas de una Torre propia
+      const adjCells = type === 'h'
+        ? [[r, c], [r + 1, c]]
+        : [[r, c], [r, c + 1]];
+      for (const [cr, cc] of adjCells) {
+        if (cr >= 0 && cr < BOARD_SIZE && cc >= 0 && cc < BOARD_SIZE) {
+          const p = state.board[cr][cc];
+          if (p && p.color === color && p.type === 'r') return true;
+        }
+      }
+
+      // 3. Conectada en serie (comparte vértice) a una barricada propia existente
+      const myVerts = new Set(getEdgeVertices(edgeKey));
+      for (const [k, owner] of Object.entries(state.barricades)) {
+        if (owner !== color) continue;
+        const otherVerts = getEdgeVertices(k);
+        if (otherVerts.some(v => myVerts.has(v))) return true;
+      }
+
+      return false;
+    }
+
+    function toggleBarricadeMode() {
+      if (state.winner || state.phase !== 'barricade') return;
+      const p = state.players[state.turn];
+      if (state.mode === 'barricade') {
+        cancelActiveMode();
+        return;
+      }
+      if (state.barricadesBuiltThisTurn >= MAX_BARRICADES_PER_TURN) {
+        addLog(`Límite alcanzado: ya construiste ${MAX_BARRICADES_PER_TURN} barricadas este turno.`);
+        renderAll();
+        return;
+      }
+      if (p.points < BARRICADE_COST) {
+        addLog(`Necesitas ${BARRICADE_COST} puntos para construir una barricada.`);
+        renderAll();
+        return;
+      }
+      cancelActiveMode();
+      state.mode = 'barricade';
+      renderAll();
+    }
+
+    function placeBarricade(edgeKey) {
+      if (state.phase !== 'barricade') return;
+      const p = state.players[state.turn];
+      if (state.barricadesBuiltThisTurn >= MAX_BARRICADES_PER_TURN || p.points < BARRICADE_COST) return;
+      if (!isValidBarricadeEdge(edgeKey, state.turn)) return;
+
+      state.barricades[edgeKey] = state.turn;
+      p.points -= BARRICADE_COST;
+      state.barricadesBuiltThisTurn++;
+      addLog(`${state.turn.toUpperCase()} construyó una barricada (${state.barricadesBuiltThisTurn}/${MAX_BARRICADES_PER_TURN}).`);
+
+      if (state.barricadesBuiltThisTurn >= MAX_BARRICADES_PER_TURN || p.points < BARRICADE_COST) {
+        state.mode = 'normal';
+      }
+      renderAll();
+    }
+
+    // =========================================================================
+    // TIENDA DE PIEZAS Y CARTAS
+    // =========================================================================
+    function startBuyPiece(type) {
+      if (state.winner || state.phase !== 'shop') return;
+      const cost = PIECE_INFO[type].cost;
+      const p = state.players[state.turn];
+      if (p.points < cost) {
+        addLog(`Puntos insuficientes para invocar ${PIECE_INFO[type].name} (${cost} pts).`);
+        renderAll();
+        return;
+      }
+      cancelActiveMode();
+      state.mode = 'buyPiece';
+      state.pendingBuyPiece = type;
+      renderAll();
+    }
+
+    function getSpawnRows(color) {
+      return color === 'white' ? [10, 11] : [0, 1];
+    }
+
+    function giveRandomCard(color, reason) {
+      const card = {
+        ...CARD_POOL[Math.floor(Math.random() * CARD_POOL.length)],
+        lockedThisTurn: true // Bloqueada hasta el próximo turno del jugador
+      };
+      state.players[color].cards.push(card);
+      addLog(`${color.toUpperCase()} obtuvo carta: ${card.icon} ${card.name} (${reason} - usable próximo turno).`);
+    }
+
+    function buyRandomCard() {
+      if (state.winner || state.phase !== 'shop') return;
+      const p = state.players[state.turn];
+      if (p.points < CARD_COST) {
+        addLog(`Necesitas ${CARD_COST} puntos para comprar una carta.`);
+        renderAll();
+        return;
+      }
+      p.points -= CARD_COST;
+      giveRandomCard(state.turn, 'comprada');
+      renderAll();
+    }
+
+    function activateCard(color, idx) {
+      if (state.winner || color !== state.turn) return;
+      const card = state.players[color].cards[idx];
+      if (!card || card.lockedThisTurn) return;
+
+      // Dado Doble se ejecuta al instante (solo útil en Fase 1 antes de mover)
+      if (card.id === 'doubleDice') {
+        if (state.phase !== 'move') {
+          addLog(`Dado Doble solo puede usarse en la Fase 1 antes de mover.`);
+          renderAll();
+          return;
+        }
+        const d1 = Math.floor(Math.random() * 6) + 1;
+        const d2 = Math.floor(Math.random() * 6) + 1;
+        const sum = d1 + d2;
+        state.diceRolled = true;
+        state.diceValue += sum;
+        state.diceText = `+${state.diceValue} (Doble: ${d1}+${d2})`;
+        state.players[color].cards.splice(idx, 1);
+        addLog(`${color.toUpperCase()} usó 🎲 Dado Doble: ${d1} + ${d2} = +${sum} alcance!`);
+        if (state.selectedCell) {
+          state.validMoves = computeValidMoves(state.selectedCell.r, state.selectedCell.c);
+        }
+        renderAll();
+        return;
+      }
+
+      cancelActiveMode();
+      state.mode = 'card';
+      state.pendingCardIndex = idx;
+      state.pendingCardId = card.id;
+      state.teleportFirstPiece = null;
+      renderAll();
+    }
+
+    function consumePendingCard() {
+      if (state.pendingCardIndex !== null) {
+        state.players[state.turn].cards.splice(state.pendingCardIndex, 1);
+      }
+      cancelActiveMode();
+    }
+
+    function triggerBlastFX(r, c) {
+      const idx = r * BOARD_SIZE + c;
+      const cellEl = document.getElementById('board').children[idx];
+      if (!cellEl) return;
+      const fx = document.createElement('div');
+      fx.className = 'fx-blast';
+      cellEl.appendChild(fx);
+      setTimeout(() => fx.remove(), 650);
+    }
+
+    function handleCardTargetClick(r, c) {
+      const id = state.pendingCardId;
+      const me = state.turn;
+      const enemy = otherColor(me);
+      const targetPiece = state.board[r][c];
+
+      if (id === 'explosion') {
+        let destroyedBarricades = 0;
+        let destroyedPawns = 0;
+        // Destruir peones en radio 2 (Chebyshev)
+        for (let dr = -2; dr <= 2; dr++) {
+          for (let dc = -2; dc <= 2; dc++) {
+            const nr = r + dr, nc = c + dc;
+            if (nr < 0 || nr >= BOARD_SIZE || nc < 0 || nc >= BOARD_SIZE) continue;
+            triggerBlastFX(nr, nc);
+            const p = state.board[nr][nc];
+            if (p && p.type === 'p' && !p.shielded) {
+              state.board[nr][nc] = null;
+              destroyedPawns++;
+            }
+          }
+        }
+        // Destruir barricadas dentro del radio
+        for (const key of Object.keys(state.barricades)) {
+          const [, rStr, cStr] = key.split('_');
+          const br = Number(rStr), bc = Number(cStr);
+          if (Math.abs(br - r) <= 2 && Math.abs(bc - c) <= 2) {
+            delete state.barricades[key];
+            destroyedBarricades++;
+          }
+        }
+        addLog(`${me.toUpperCase()} usó 💥 Explosión en (${r+1},${c+1}): -${destroyedBarricades} barricadas, -${destroyedPawns} peones.`);
+        consumePendingCard();
+        renderAll();
+        return;
+      }
+
+      if (id === 'shield') {
+        if (!targetPiece || targetPiece.color !== me) return;
+        targetPiece.shielded = true;
+        addLog(`${me.toUpperCase()} protegió con 🛡️ Escudo Total a su ${PIECE_INFO[targetPiece.type].name}.`);
+        consumePendingCard();
+        renderAll();
+        return;
+      }
+
+      if (id === 'teleport') {
+        if (!targetPiece || targetPiece.color !== me) return;
+        if (!state.teleportFirstPiece) {
+          state.teleportFirstPiece = { r, c };
+          renderAll();
+        } else {
+          const f = state.teleportFirstPiece;
+          if (f.r === r && f.c === c) return;
+          const temp = state.board[f.r][f.c];
+          state.board[f.r][f.c] = state.board[r][c];
+          state.board[r][c] = temp;
+          addLog(`${me.toUpperCase()} usó 🌀 Teletransporte entre dos piezas.`);
+          consumePendingCard();
+          renderAll();
+        }
+        return;
+      }
+
+      if (id === 'push') {
+        if (!targetPiece || targetPiece.color !== enemy || targetPiece.shielded) return;
+        const dir = me === 'white' ? -1 : 1; // empuja lejos de quien usa la carta
+        const nr1 = r + dir;
+        if (nr1 < 0 || nr1 >= BOARD_SIZE || state.board[nr1][c]) {
+          addLog(`No hay espacio libre detrás para empujar esa pieza.`);
+          return;
+        }
+        const nr2 = nr1 + dir;
+        const destR = (nr2 >= 0 && nr2 < BOARD_SIZE && !state.board[nr2][c]) ? nr2 : nr1;
+        state.board[destR][c] = targetPiece;
+        state.board[r][c] = null;
+        addLog(`${me.toUpperCase()} usó 💨 Empujón sobre ${PIECE_INFO[targetPiece.type].name} rival.`);
+        consumePendingCard();
+        renderAll();
+      }
+    }
+
+    // =========================================================================
+    // CLICKS EN CASILLAS DEL TABLERO
+    // =========================================================================
+    function handleCellClick(r, c) {
+      if (state.winner) return;
+
+      if (state.mode === 'barricade') return;
+
+      if (state.mode === 'card') {
+        handleCardTargetClick(r, c);
+        return;
+      }
+
+      if (state.mode === 'buyPiece') {
+        if (state.phase !== 'shop') return;
+        const validRows = getSpawnRows(state.turn);
+        if (!validRows.includes(r) || state.board[r][c]) return;
+        const type = state.pendingBuyPiece;
+        const cost = PIECE_INFO[type].cost;
+        state.players[state.turn].points -= cost;
+        state.board[r][c] = { type, color: state.turn, shielded: false };
+        addLog(`${state.turn.toUpperCase()} invocó ${PIECE_INFO[type].name} (-${cost} pts) en (${r+1},${c+1}).`);
+        cancelActiveMode();
+        renderAll();
+        return;
+      }
+
+      // Solo se puede mover en Fase 1 y después de tirar el dado
+      if (state.phase !== 'move') {
+        addLog(`Solo puedes mover piezas en la Fase 1.`);
+        renderAll();
+        return;
+      }
+      if (!state.diceRolled) {
+        addLog(`Primero debes lanzar el dado antes de mover.`);
+        renderAll();
+        return;
+      }
+
+      // Movimiento normal
+      const move = state.validMoves.find(m => m.r === r && m.c === c);
+      if (state.selectedCell && move) {
+        const { r: sr, c: sc } = state.selectedCell;
+        const moving = state.board[sr][sc];
+        const target = state.board[r][c];
+
+        state.board[r][c] = moving;
+        state.board[sr][sc] = null;
+
+        if (target) {
+          const reward = PIECE_INFO[target.type].cost;
+          state.players[state.turn].points += reward;
+          addLog(`${state.turn.toUpperCase()} capturó ${PIECE_INFO[target.type].name} enemigo (+${reward} pts).`);
+
+          if (target.type === 'q') {
+            giveRandomCard(state.turn, 'botín por capturar a la Reina');
+          }
+          if (target.type === 'k') {
+            state.winner = state.turn;
+            showVictory(state.turn);
+          }
+        } else {
+          addLog(`${state.turn.toUpperCase()} movió ${PIECE_INFO[moving.type].name} a (${r+1},${c+1}).`);
+        }
+
+        state.selectedCell = null;
+        state.validMoves = [];
+        state.hasMoved = true;
+
+        // Avanzar automáticamente a Fase 2: Barricadas
+        if (!state.winner) {
+          state.phase = 'barricade';
+          addLog(`Movimiento completado → Fase 2: Construir Barricadas (máx ${MAX_BARRICADES_PER_TURN}).`);
+        }
+        renderAll();
+        return;
+      }
+
+      // Seleccionar pieza propia
+      const clicked = state.board[r][c];
+      if (clicked && clicked.color === state.turn) {
+        state.selectedCell = { r, c };
+        state.validMoves = computeValidMoves(r, c);
+      } else {
+        state.selectedCell = null;
+        state.validMoves = [];
+      }
+      renderAll();
+    }
+
+    function cancelActiveMode() {
+      state.mode = 'normal';
+      state.pendingBuyPiece = null;
+      state.pendingCardIndex = null;
+      state.pendingCardId = null;
+      state.teleportFirstPiece = null;
+      state.selectedCell = null;
+      state.validMoves = [];
+      renderAll();
+    }
+
+    function endTurn() {
+      if (state.winner) return;
+      cancelActiveMode();
+
+      // Desbloquear las cartas recién adquiridas del jugador que termina su turno
+      state.players[state.turn].cards.forEach(c => {
+        c.lockedThisTurn = false;
+      });
+
+      // Quitar escudos del nuevo jugador al iniciar su turno
+      const next = otherColor(state.turn);
+      for (let r = 0; r < BOARD_SIZE; r++) {
+        for (let c = 0; c < BOARD_SIZE; c++) {
+          const p = state.board[r][c];
+          if (p && p.color === next) p.shielded = false;
+        }
+      }
+      state.turn = next;
+      state.phase = 'move';
+      state.hasMoved = false;
+      state.diceRolled = false;
+      state.diceValue = 0;
+      state.diceText = 'Sin lanzar';
+      state.barricadesBuiltThisTurn = 0;
+      state.players[next].points += 2;
+      addLog(`--- Turno de ${next.toUpperCase()} (+2 pts de invocación · Fase 1: Tirar Dado y Mover) ---`);
+      renderAll();
+    }
+
+    function showVictory(winner) {
+      document.getElementById('victoryTitle').textContent = `¡Victoria de ${winner.toUpperCase()}!`;
+      document.getElementById('victorySub').textContent = `El Rey enemigo fue capturado. Partida finalizada.`;
+      document.getElementById('victoryModal').classList.remove('hidden');
+    }
+
+    function resetGame() {
+      document.getElementById('victoryModal').classList.add('hidden');
+      state = createInitialState();
+      renderAll();
+    }
+
+    // =========================================================================
+    // RENDERIZADO
+    // =========================================================================
+    function renderBoard() {
+      const boardEl = document.getElementById('board');
+      boardEl.innerHTML = '';
+
+      const spawnRows = state.mode === 'buyPiece' ? getSpawnRows(state.turn) : [];
+
+      for (let r = 0; r < BOARD_SIZE; r++) {
+        for (let c = 0; c < BOARD_SIZE; c++) {
+          const cell = document.createElement('div');
+          const isLight = (r + c) % 2 === 0;
+          cell.className = `cell ${isLight ? 'cell-light' : 'cell-dark'}`;
+
+          if (r >= 10) cell.classList.add('zone-white');
+          if (r <= 1) cell.classList.add('zone-black');
+
+          if (state.selectedCell && state.selectedCell.r === r && state.selectedCell.c === c) {
+            cell.classList.add('selected');
+          }
+
+          const move = state.validMoves.find(m => m.r === r && m.c === c);
+          if (move) {
+            cell.classList.add(move.isCapture ? 'valid-capture' : 'valid-move');
+          }
+
+          if (state.mode === 'buyPiece' && spawnRows.includes(r) && !state.board[r][c]) {
+            cell.classList.add('valid-spawn');
+          }
+
+          if (state.mode === 'card') {
+            const p = state.board[r][c];
+            if (state.pendingCardId === 'explosion') {
+              cell.classList.add('valid-card-target');
+            } else if ((state.pendingCardId === 'shield' || state.pendingCardId === 'teleport') && p && p.color === state.turn) {
+              cell.classList.add('valid-card-target');
+            } else if (state.pendingCardId === 'push' && p && p.color === otherColor(state.turn) && !p.shielded) {
+              cell.classList.add('valid-card-target');
+            }
+          }
+
+          const piece = state.board[r][c];
+          if (piece) {
+            cell.innerHTML = getPieceSVG(piece.type, piece.color);
+            if (piece.shielded) {
+              const shield = document.createElement('div');
+              shield.className = 'shield-ring';
+              cell.appendChild(shield);
+            }
+          }
+
+          cell.addEventListener('click', () => handleCellClick(r, c));
+          boardEl.appendChild(cell);
+        }
+      }
+    }
+
+    function renderEdges() {
+      const layer = document.getElementById('edgesLayer');
+      layer.innerHTML = '';
+
+      const step = 100 / BOARD_SIZE; // porcentaje por casilla
+      const thickness = 1.1; // grosor visual en %
+
+      // Dibujar barricadas existentes y aristas construibles si está en modo barricada
+      const buildMode = state.mode === 'barricade';
+
+      // Horizontales: r in 0..10, c in 0..11
+      for (let r = 0; r < BOARD_SIZE - 1; r++) {
+        for (let c = 0; c < BOARD_SIZE; c++) {
+          const key = `h_${r}_${c}`;
+          const owner = state.barricades[key];
+          const canBuild = buildMode && !owner && isValidBarricadeEdge(key, state.turn);
+          if (!owner && !canBuild) continue;
+
+          const el = document.createElement('div');
+          el.className = 'edge';
+          el.style.left = `${c * step + 0.3}%`;
+          el.style.top = `${(r + 1) * step - thickness / 2}%`;
+          el.style.width = `${step - 0.6}%`;
+          el.style.height = `${thickness}%`;
+
+          if (owner) {
+            el.classList.add(`owner-${owner}`);
+          } else if (canBuild) {
+            el.classList.add('interactive', `valid-build-${state.turn}`);
+            el.title = `Construir barricada (${BARRICADE_COST} pts)`;
+            el.addEventListener('click', () => placeBarricade(key));
+          }
+          layer.appendChild(el);
+        }
+      }
+
+      // Verticales: r in 0..11, c in 0..10
+      for (let r = 0; r < BOARD_SIZE; r++) {
+        for (let c = 0; c < BOARD_SIZE - 1; c++) {
+          const key = `v_${r}_${c}`;
+          const owner = state.barricades[key];
+          const canBuild = buildMode && !owner && isValidBarricadeEdge(key, state.turn);
+          if (!owner && !canBuild) continue;
+
+          const el = document.createElement('div');
+          el.className = 'edge';
+          el.style.left = `${(c + 1) * step - thickness / 2}%`;
+          el.style.top = `${r * step + 0.3}%`;
+          el.style.width = `${thickness}%`;
+          el.style.height = `${step - 0.6}%`;
+
+          if (owner) {
+            el.classList.add(`owner-${owner}`);
+          } else if (canBuild) {
+            el.classList.add('interactive', `valid-build-${state.turn}`);
+            el.title = `Construir barricada (${BARRICADE_COST} pts)`;
+            el.addEventListener('click', () => placeBarricade(key));
+          }
+          layer.appendChild(el);
+        }
+      }
+    }
+
+    function renderPanels() {
+      const isWhite = state.turn === 'white';
+      const activeColor = isWhite ? 'white' : 'black';
+
+      // Turn header banner
+      const banner = document.getElementById('turnBanner');
+      const dot = document.getElementById('turnDot');
+      const text = document.getElementById('turnText');
+      banner.className = `flex items-center gap-2.5 px-4 py-1.5 rounded-full border text-sm font-semibold transition-all ${
+        isWhite
+          ? 'bg-blue-950/70 border-blue-600/70 text-blue-200'
+          : 'bg-red-950/70 border-red-600/70 text-red-200'
+      }`;
+      dot.className = `w-2.5 h-2.5 rounded-full ${isWhite ? 'bg-blue-400 shadow-[0_0_8px_#60a5fa]' : 'bg-red-400 shadow-[0_0_8px_#f87171]'}`;
+      text.textContent = `Turno: ${isWhite ? 'BLANCO' : 'NEGRO'}`;
+      document.getElementById('diceHeaderBadge').textContent = `Dado: ${state.diceText}`;
+
+      // Phase progress bar styling
+      const phaseStyles = {
+        move: 'phase-step-1',
+        barricade: 'phase-step-2',
+        shop: 'phase-step-3'
+      };
+      ['phase-step-1', 'phase-step-2', 'phase-step-3'].forEach(id => {
+        const el = document.getElementById(id);
+        const isActive = phaseStyles[state.phase] === id;
+        if (isActive) {
+          el.className = `rounded-xl border px-3 py-2 text-center transition-all shadow-lg ${
+            isWhite
+              ? 'bg-blue-600/25 border-blue-400 text-blue-100 shadow-blue-900/40'
+              : 'bg-red-600/25 border-red-400 text-red-100 shadow-red-900/40'
+          }`;
+        } else {
+          el.className = 'rounded-xl border px-3 py-2 text-center transition-all bg-slate-900/60 border-slate-800 text-slate-500';
+        }
+      });
+
+      // Highlight active panel
+      document.getElementById('panel-white').style.boxShadow = isWhite ? '0 0 0 2px rgba(59,130,246,0.75)' : '';
+      document.getElementById('panel-black').style.boxShadow = !isWhite ? '0 0 0 2px rgba(239,68,68,0.75)' : '';
+
+      // Reset all buttons first, then enable strictly by turn + phase
+      document.querySelectorAll('.action-btn-white, .action-btn-black').forEach(btn => btn.disabled = true);
+
+      if (!state.winner) {
+        if (state.phase === 'move') {
+          document.getElementById(`btn-roll-${activeColor}`).disabled = state.diceRolled;
+        } else if (state.phase === 'barricade') {
+          document.getElementById(`btn-barricade-${activeColor}`).disabled =
+            state.barricadesBuiltThisTurn >= MAX_BARRICADES_PER_TURN || state.players[activeColor].points < BARRICADE_COST;
+          document.getElementById(`btn-goto-shop-${activeColor}`).disabled = false;
+        } else if (state.phase === 'shop') {
+          document.getElementById(`btn-buy-card-${activeColor}`).disabled = state.players[activeColor].points < CARD_COST;
+          document.querySelectorAll(`.shop-piece-${activeColor}`).forEach(btn => btn.disabled = false);
+          document.getElementById(`btn-end-${activeColor}`).disabled = false;
+        }
+      }
+
+      // Stats
+      document.getElementById('white-points').textContent = state.players.white.points;
+      document.getElementById('black-points').textContent = state.players.black.points;
+      document.getElementById('white-barricades').textContent = isWhite ? `${state.barricadesBuiltThisTurn}/${MAX_BARRICADES_PER_TURN}` : `0/${MAX_BARRICADES_PER_TURN}`;
+      document.getElementById('black-barricades').textContent = !isWhite ? `${state.barricadesBuiltThisTurn}/${MAX_BARRICADES_PER_TURN}` : `0/${MAX_BARRICADES_PER_TURN}`;
+
+      // Cards
+      for (const color of ['white', 'black']) {
+        const container = document.getElementById(`${color}-cards`);
+        const cards = state.players[color].cards;
+        document.getElementById(`${color}-card-count`).textContent = cards.length;
+        container.innerHTML = '';
+
+        if (cards.length === 0) {
+          container.innerHTML = `<span class="text-xs text-slate-500 italic text-center py-2">Sin cartas</span>`;
+          continue;
+        }
+        cards.forEach((card, idx) => {
+          const btn = document.createElement('button');
+          const isTurn = state.turn === color && !state.winner;
+          const usableNow = isTurn && !card.lockedThisTurn && !(card.id === 'doubleDice' && state.phase !== 'move');
+          btn.disabled = !usableNow;
+          btn.className = `w-full text-left p-2 rounded-lg border text-xs transition ${
+            card.lockedThisTurn
+              ? 'bg-slate-900/80 border-amber-700/50 text-slate-400 cursor-not-allowed opacity-80'
+              : usableNow
+                ? 'bg-purple-950/60 hover:bg-purple-900/70 border-purple-700/70 text-purple-100 cursor-pointer'
+                : 'bg-slate-900/60 border-slate-800 text-slate-400 cursor-not-allowed opacity-70'
+          }`;
+          const badge = card.lockedThisTurn
+            ? `<span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-950/80 border border-amber-700/60 text-amber-300">🔒 Próximo turno</span>`
+            : `<span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-950/80 border border-emerald-700/60 text-emerald-300">Disponible</span>`;
+          btn.innerHTML = `<div class="flex items-center justify-between gap-1 font-semibold"><span>${card.icon} ${card.name}</span>${badge}</div><div class="text-[10px] text-slate-300/80 mt-0.5">${card.desc}</div>`;
+          btn.addEventListener('click', () => activateCard(color, idx));
+          container.appendChild(btn);
+        });
+      }
+
+      // Mode bar
+      const modeText = document.getElementById('modeText');
+      const btnCancel = document.getElementById('btnCancelMode');
+      if (state.mode === 'barricade') {
+        modeText.textContent = `Fase 2 (Barricada): haz clic en una arista iluminada (costo ${BARRICADE_COST} pts, ${state.barricadesBuiltThisTurn}/${MAX_BARRICADES_PER_TURN}).`;
+        btnCancel.classList.remove('hidden');
+      } else if (state.mode === 'buyPiece') {
+        modeText.textContent = `Fase 3 (Invocar ${PIECE_INFO[state.pendingBuyPiece].name}): elige una casilla verde libre en tu zona inicial.`;
+        btnCancel.classList.remove('hidden');
+      } else if (state.mode === 'card') {
+        const cardName = CARD_POOL.find(c => c.id === state.pendingCardId)?.name || 'Carta';
+        modeText.textContent = state.pendingCardId === 'teleport' && state.teleportFirstPiece
+          ? `Teletransporte: elige la segunda pieza propia para intercambiar.`
+          : `Usando ${cardName}: selecciona el objetivo iluminado en el tablero.`;
+        btnCancel.classList.remove('hidden');
+      } else if (state.phase === 'move') {
+        modeText.textContent = !state.diceRolled
+          ? `Fase 1: primero lanza el dado para desbloquear tu único movimiento del turno.`
+          : `Fase 1: dado +${state.diceValue} listo. Selecciona una pieza y realiza exactamente 1 movimiento.`;
+        btnCancel.classList.add('hidden');
+      } else if (state.phase === 'barricade') {
+        modeText.textContent = `Fase 2: construye hasta ${MAX_BARRICADES_PER_TURN} barricadas (${state.barricadesBuiltThisTurn}/${MAX_BARRICADES_PER_TURN}) o pulsa "Ir a Tienda".`;
+        btnCancel.classList.add('hidden');
+      } else if (state.phase === 'shop') {
+        modeText.textContent = `Fase 3: compra piezas/cartas (las cartas nuevas se activan el próximo turno) y pulsa "Finalizar Turno".`;
+        btnCancel.classList.add('hidden');
+      }
+
+      // Log
+      const logEl = document.getElementById('logContainer');
+      logEl.innerHTML = state.logs.map(l => `<div class="border-b border-slate-800/60 pb-0.5">${l}</div>`).join('');
+    }
+
+    function renderAll() {
+      renderBoard();
+      renderEdges();
+      renderPanels();
+    }
+
+    // Event listeners globales
+    document.getElementById('btnReset').addEventListener('click', resetGame);
+    document.getElementById('btnRules').addEventListener('click', () => {
+      document.getElementById('rulesModal').classList.remove('hidden');
+    });
+
+    // Iniciar
+    window.addEventListener('load', () => {
+      state = createInitialState();
+      renderAll();
+    });
+  </script>
+
+  <!-- Sincronización Multijugador Web en Tiempo Real -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, getDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+    const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+
+    let db = null;
+    let auth = null;
+    let user = null;
+    let currentRoomCode = null;
+    let myRole = null; // 'white' | 'black' | null (local)
+    let unsubscribeRoom = null;
+    let isRemoteUpdate = false;
+
+    const statusEl = document.getElementById('mpStatus');
+    const btnCreate = document.getElementById('btnCreateRoom');
+    const btnJoin = document.getElementById('btnJoinRoom');
+    const btnLeave = document.getElementById('btnLeaveRoom');
+    const inputCode = document.getElementById('inputRoomCode');
+
+    async function ensureAuth() {
+      if (!firebaseConfig) {
+        statusEl.textContent = 'Sin conexión online disponible en este entorno.';
+        return false;
+      }
+      if (!db) {
+        const app = initializeApp(firebaseConfig);
+        db = getFirestore(app);
+        auth = getAuth(app);
+      }
+      if (!user) {
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          const cred = await signInWithCustomToken(auth, __initial_auth_token);
+          user = cred.user;
+        } else {
+          const cred = await signInAnonymously(auth);
+          user = cred.user;
+        }
+      }
+      return true;
+    }
+
+    function generateCode() {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let code = '';
+      for (let i = 0; i < 4; i++) {
+        code += chars[Math.floor(Math.random() * chars.length)];
+      }
+      return code;
+    }
+
+    function serializeState(s) {
+      return JSON.stringify({
+        board: s.board,
+        barricades: s.barricades,
+        turn: s.turn,
+        phase: s.phase,
+        hasMoved: s.hasMoved,
+        diceRolled: s.diceRolled,
+        diceValue: s.diceValue,
+        diceText: s.diceText,
+        barricadesBuiltThisTurn: s.barricadesBuiltThisTurn,
+        players: s.players,
+        winner: s.winner,
+        logs: s.logs
+      });
+    }
+
+    function applyRemoteState(data) {
+      if (!data || !data.stateJson) return;
+      const parsed = JSON.parse(data.stateJson);
+      isRemoteUpdate = true;
+      state = {
+        ...state,
+        ...parsed,
+        selectedCell: null,
+        validMoves: [],
+        mode: 'normal',
+        pendingBuyPiece: null,
+        pendingCardIndex: null,
+        pendingCardId: null,
+        teleportFirstPiece: null
+      };
+      renderAll();
+      if (myRole && state.turn !== myRole && !state.winner) {
+        document.querySelectorAll('.action-btn-white, .action-btn-black').forEach(btn => btn.disabled = true);
+        statusEl.textContent = `Sala ${currentRoomCode} · Eres ${myRole === 'white' ? 'BLANCO' : 'NEGRO'} · Esperando turno del rival...`;
+      } else if (myRole && !state.winner) {
+        statusEl.textContent = `Sala ${currentRoomCode} · Eres ${myRole === 'white' ? 'BLANCO' : 'NEGRO'} · ¡Es tu turno!`;
+      }
+      isRemoteUpdate = false;
+    }
+
+    async function pushStateToRoom() {
+      if (!currentRoomCode || !user || isRemoteUpdate) return;
+      try {
+        const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'chess_rooms', currentRoomCode);
+        await setDoc(roomRef, {
+          stateJson: serializeState(state),
+          updatedAt: Date.now()
+        }, { merge: true });
+      } catch (err) {
+        console.error('Error sincronizando sala:', err);
+      }
+    }
+
+    function listenToRoom(code) {
+      if (unsubscribeRoom) unsubscribeRoom();
+      const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'chess_rooms', code);
+      unsubscribeRoom = onSnapshot(roomRef, (snap) => {
+        if (!snap.exists()) return;
+        applyRemoteState(snap.data());
+      }, (err) => {
+        console.error('Error escuchando sala:', err);
+        statusEl.textContent = 'Error de conexión con la sala.';
+      });
+    }
+
+    function hookOnlineGuards() {
+      const origRenderAll = window.renderAll;
+      window.renderAll = function () {
+        origRenderAll();
+        if (myRole && state.turn !== myRole && !state.winner) {
+          document.querySelectorAll('.action-btn-white, .action-btn-black').forEach(btn => btn.disabled = true);
+        }
+        if (currentRoomCode && !isRemoteUpdate) {
+          pushStateToRoom();
+        }
+      };
+
+      const guardFn = (fnName) => {
+        const orig = window[fnName];
+        if (typeof orig !== 'function') return;
+        window[fnName] = function (...args) {
+          if (myRole && state.turn !== myRole && fnName !== 'resetGame') return;
+          return orig.apply(this, args);
+        };
+      };
+      ['rollDiceForTurn', 'goToShopPhase', 'toggleBarricadeMode', 'placeBarricade', 'startBuyPiece', 'buyRandomCard', 'activateCard', 'handleCellClick', 'endTurn'].forEach(guardFn);
+    }
+
+    btnCreate.addEventListener('click', async () => {
+      try {
+        const ok = await ensureAuth();
+        if (!ok) return;
+        const code = generateCode();
+        state = createInitialState();
+        const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'chess_rooms', code);
+        await setDoc(roomRef, {
+          hostId: user.uid,
+          guestId: null,
+          stateJson: serializeState(state),
+          updatedAt: Date.now()
+        });
+        currentRoomCode = code;
+        myRole = 'white';
+        inputCode.value = code;
+        btnLeave.classList.remove('hidden');
+        statusEl.textContent = `Sala ${code} creada · Eres BLANCO · Comparte el código ${code} con tu amigo.`;
+        listenToRoom(code);
+        renderAll();
+      } catch (err) {
+        console.error(err);
+        statusEl.textContent = 'No se pudo crear la sala.';
+      }
+    });
+
+    btnJoin.addEventListener('click', async () => {
+      const code = inputCode.value.trim().toUpperCase();
+      if (!code) {
+        statusEl.textContent = 'Escribe un código de sala primero.';
+        return;
+      }
+      try {
+        const ok = await ensureAuth();
+        if (!ok) return;
+        const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'chess_rooms', code);
+        const snap = await getDoc(roomRef);
+        if (!snap.exists()) {
+          statusEl.textContent = `La sala ${code} no existe.`;
+          return;
+        }
+        await setDoc(roomRef, { guestId: user.uid }, { merge: true });
+        currentRoomCode = code;
+        myRole = 'black';
+        btnLeave.classList.remove('hidden');
+        statusEl.textContent = `Unido a la sala ${code} · Eres NEGRO.`;
+        listenToRoom(code);
+      } catch (err) {
+        console.error(err);
+        statusEl.textContent = 'No se pudo unir a la sala.';
+      }
+    });
+
+    btnLeave.addEventListener('click', () => {
+      if (unsubscribeRoom) {
+        unsubscribeRoom();
+        unsubscribeRoom = null;
+      }
+      currentRoomCode = null;
+      myRole = null;
+      btnLeave.classList.add('hidden');
+      statusEl.textContent = 'Modo local (2 jugadores en este dispositivo)';
+      renderAll();
+    });
+
+    window.addEventListener('load', () => {
+      hookOnlineGuards();
+    });
+  </script>
+</body>
+</html>
